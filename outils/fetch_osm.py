@@ -4,7 +4,7 @@ et écrit data/<code>.js (chargé par index.html).
 Usage : python outils/fetch_osm.py                 -> Hérault (FR-34)
         python outils/fetch_osm.py FR-11 FR-30      -> Aude, Gard, ...
         python outils/fetch_osm.py --only routes FR-34  -> ne met à jour qu'une partie
-                (parties : points, zones, chiens, routes)
+                (parties : points, zones, chiens, routes, parkings ; l'analyse est toujours refaite)
 Codes Occitanie : FR-09 FR-11 FR-12 FR-30 FR-31 FR-32 FR-34 FR-46 FR-48 FR-65 FR-66 FR-81 FR-82
 """
 import json, sys, time, subprocess, pathlib
@@ -244,6 +244,141 @@ def link_routes(points, routes, radius=250):
     return n
 
 
+PARK_KEEP = ("name", "fee", "maxheight", "capacity", "access", "parking", "surface", "motorhome", "opening_hours", "maxstay")
+
+
+def fetch_parkings(code):
+    """Parkings publics (on garde ensuite ceux proches d'un itinéraire = départs de rando)."""
+    q = area(code) + 'nwr["amenity"="parking"](area.a);out center tags;'
+    res = overpass(q)
+    out = []
+    for el in res["elements"]:
+        t = el.get("tags", {})
+        if t.get("access") in ("private", "customers", "no", "permit", "delivery") or \
+           t.get("parking") in ("underground", "multi-storey", "rooftop", "garage_boxes", "carports") or \
+           t.get("motorhome") == "no":
+            continue
+        lat, lon = point(el)
+        if lat is None:
+            continue
+        out.append({"id": f'{el["type"][0]}{el["id"]}', "lat": round(lat, 5), "lon": round(lon, 5),
+                    "t": {k: v for k, v in t.items() if k in PARK_KEEP}})
+    print(f"  parkings publics: {len(out)}")
+    return out
+
+
+class SegIndex:
+    """Index en grille des segments d'un ensemble de lignes, pour les recherches de proximité."""
+    def __init__(self, items, cell=0.01):
+        self.cell, self.g = cell, {}
+        for key, lines in items:
+            for c in lines:
+                for a, b in zip(c, c[1:] if len(c) > 1 else c):
+                    for i in range(int(min(a[0], b[0]) / cell) - 1, int(max(a[0], b[0]) / cell) + 2):
+                        for j in range(int(min(a[1], b[1]) / cell) - 1, int(max(a[1], b[1]) / cell) + 2):
+                            self.g.setdefault((i, j), []).append((key, a, b))
+
+    def near(self, lat, lon, radius):
+        """{clé: distance mini} pour les lignes à moins de radius m (radius < ~900 m)."""
+        res = {}
+        for key, a, b in self.g.get((int(lat / self.cell), int(lon / self.cell)), []):
+            d = seg_dist(lat, lon, a, b)
+            if d <= radius and d < res.get(key, 1e9):
+                res[key] = d
+        return res
+
+
+def seg_dist(lat, lon, a, b):
+    import math
+    k, K = math.cos(math.radians(lat)) * 111320, 110540
+    ax, ay, bx, by = (a[1] - lon) * k, (a[0] - lat) * K, (b[1] - lon) * k, (b[0] - lat) * K
+    dx, dy = bx - ax, by - ay
+    L2 = dx * dx + dy * dy
+    t = max(0, min(1, -(ax * dx + ay * dy) / L2)) if L2 else 0
+    return math.hypot(ax + t * dx, ay + t * dy)
+
+
+def in_poly(lat, lon, ring):
+    inside = False
+    for (a1, b1), (a2, b2) in zip(ring, ring[1:] + ring[:1]):
+        if (a1 > lat) != (a2 > lat) and lon < (b2 - b1) * (lat - a1) / (a2 - a1) + b1:
+            inside = not inside
+    return inside
+
+
+def is_reserve(z):
+    t = z["t"]
+    return t.get("leisure") == "nature_reserve" or "serve naturelle" in (t.get("protection_title", "") + t.get("name", ""))
+
+
+def analyse(data):
+    """Croise les couches : chiens sur les itinéraires, réserves, parkings au départ des itinéraires."""
+    routes = data.get("routes", [])
+    if not routes:
+        return
+    ridx = SegIndex([(r["id"], r["lines"]) for r in routes])
+    reserves = [z for z in data.get("zones", []) if is_reserve(z)]
+
+    # 1. chiens : un itinéraire qui emprunte un sentier interdit / en laisse, ou traverse une réserve
+    dog_lines = [(d["t"].get("dog"), l) for d in data.get("dogs", []) for l in d["lines"]]
+    dog_polys = [(d["t"].get("dog"), pg) for d in data.get("dogs", []) for pg in d["polys"]]
+    for r in routes:
+        r.pop("dog", None)
+        pts = [p for c in r["lines"] for p in c]
+        flags = set()
+        local = SegIndex([(0, r["lines"])], cell=0.01)
+        for rule, l in dog_lines:
+            if rule not in ("no", "leashed"):
+                continue
+            hits = sum(1 for la, lo in l if local.near(la, lo, 20))
+            if hits >= 2 or (hits and len(l) <= 2):
+                flags.add(rule)
+        bb = lambda ring: (min(a for a, _ in ring), max(a for a, _ in ring), min(b for _, b in ring), max(b for _, b in ring))
+        for rule, ring in dog_polys:
+            if rule not in ("no", "leashed"):
+                continue
+            a1, a2, b1, b2 = bb(ring)
+            if any(a1 <= la <= a2 and b1 <= lo <= b2 and in_poly(la, lo, ring) for la, lo in pts):
+                flags.add(rule)
+        for z in reserves:
+            for ring in z["rings"]:
+                a1, a2, b1, b2 = bb(ring)
+                if any(a1 <= la <= a2 and b1 <= lo <= b2 and in_poly(la, lo, ring) for la, lo in pts):
+                    flags.add("reserve")
+        if flags:
+            r["dog"] = "no" if "no" in flags else "reserve" if "reserve" in flags else "leashed"
+    print(f"  itinéraires avec restriction chiens: {sum(1 for r in routes if r.get('dog'))}")
+
+    # 2. parkings au départ d'un itinéraire (à moins de 300 m)
+    parks = []
+    for pk in data.get("parkings_all", []):
+        near = ridx.near(pk["lat"], pk["lon"], 300)
+        if near:
+            pk["r"] = sorted(near, key=near.get)[:6]
+            parks.append(pk)
+    data["layers"]["parkings"] = parks
+    print(f"  parkings au départ d'un itinéraire: {len(parks)}")
+
+    # 3. pour chaque sommet / col : réserve ? meilleurs parkings reliés par un itinéraire qui y passe
+    byroute = {}
+    for pk in parks:
+        for rid in pk["r"]:
+            byroute.setdefault(rid, []).append(pk)
+    for p in data["layers"].get("sommets", []):
+        p.pop("pk", None); p.pop("res", None)
+        if any(in_poly(p["lat"], p["lon"], ring) for z in reserves for ring in z["rings"]):
+            p["res"] = 1
+        best = {}
+        for rid in p.get("r", []):
+            for pk in byroute.get(rid, []):
+                d = dist_m(p["lat"], p["lon"], pk["lat"], pk["lon"])
+                if d <= 8000 and d < best.get(pk["id"], (1e9,))[0]:
+                    best[pk["id"]] = (d, rid)
+        if best:
+            p["pk"] = [[k, round(v[0]), v[1]] for k, v in sorted(best.items(), key=lambda kv: kv[1][0])[:3]]
+    print(f"  sommets/cols avec parking relié: {sum(1 for p in data['layers'].get('sommets', []) if p.get('pk'))}")
+
+
 def main():
     args = sys.argv[1:]
     only = None
@@ -263,6 +398,9 @@ def main():
             txt = f.read_text(encoding="utf-8")
             data.update(json.loads(txt[txt.index("push(") + 5:txt.rindex(")")]))
         data["date"] = time.strftime("%Y-%m-%d")
+        pf = root / f"{code}.parkings.json"
+        if pf.exists():
+            data["parkings_all"] = json.loads(pf.read_text(encoding="utf-8"))
         if want("points"):
             for name, sels in LAYERS.items():
                 data["layers"][name] = fetch_points(code, name, sels)
@@ -272,6 +410,8 @@ def main():
             data["dogs"] = fetch_dogs(code)
         if want("zones"):
             data["zones"] = fetch_zones(code)
+        if want("parkings"):
+            data["parkings_all"] = fetch_parkings(code)
         if want("routes") or want("points"):
             routes = fetch_routes(code) if want("routes") or not data.get("routes") else None
             if routes is not None:
@@ -282,6 +422,10 @@ def main():
                 for r in routes:
                     r["lines"] = [rnd(simplify(c, 0.00015)) for c in r.pop("raw")]
                 data["routes"] = routes
+        analyse(data)
+        full = data.pop("parkings_all", None)
+        if full is not None:   # gardé à part pour pouvoir relancer l'analyse sans tout retélécharger
+            (root / f"{code}.parkings.json").write_text(json.dumps(full, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         js = "window.RANDO_DATA=window.RANDO_DATA||[];window.RANDO_DATA.push(" + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ");\n"
         f.write_text(js, encoding="utf-8")
         print(f"  -> data/{code}.js ({len(js)//1024} Ko)")

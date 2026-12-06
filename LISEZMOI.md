@@ -17,6 +17,12 @@ Codes Occitanie : FR-09 Ariège, FR-11 Aude, FR-12 Aveyron, FR-30 Gard, FR-31 Ha
 FR-32 Gers, FR-34 Hérault, FR-46 Lot, FR-48 Lozère, FR-65 Hautes-Pyrénées,
 FR-66 Pyrénées-Orientales, FR-81 Tarn, FR-82 Tarn-et-Garonne
 
+## Trouver ma rando
+Onglet « Trouver » : sommets/cols filtrés par altitude, itinéraire balisé, chien
+(sentiers interdits, en laisse, réserves traversées), parking relié par le sentier
+(distance, hauteur de ton van) et tes repères. L'analyse est calculée par
+`outils/fetch_osm.py` (parkings : `--only parkings`).
+
 ## Traces AllTrails
 Dans AllTrails (abonnement requis) : ouvre un itinéraire → Télécharger / Exporter → GPX.
 Dans la carte : onglet « Mes lieux » → « Importer des fichiers GPX ». La trace s'affiche en rose

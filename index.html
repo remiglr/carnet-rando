@@ -29,7 +29,7 @@ header p{margin:2px 0 0;color:var(--mute);font-size:13px}
 .tabs{display:flex;border-bottom:1px solid var(--line)}
 .tabs button{flex:1;border:0;background:none;padding:10px 4px;font:600 14px Barlow,sans-serif;color:var(--mute);cursor:pointer;border-bottom:3px solid transparent}
 .tabs button[aria-selected=true]{color:var(--ink);border-color:var(--green)}
-.pane{overflow:auto;padding:12px 16px 24px;flex:1;display:none}.pane.on{display:block}
+.pane{overflow-y:auto;overflow-x:hidden;padding:12px 16px 24px;flex:1;display:none}.pane.on{display:block}
 h2{font:700 15px "Barlow Semi Condensed",sans-serif;margin:16px 0 6px;color:var(--green)}
 h2:first-child{margin-top:4px}
 .lay{display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer}
@@ -39,6 +39,9 @@ h2:first-child{margin-top:4px}
 .ln{display:inline-block;width:18px;height:4px;border-radius:2px;flex:none;vertical-align:middle}
 .rt{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:5px 0;font:14px Barlow,sans-serif;color:var(--ink);cursor:pointer}
 .rt:hover{color:var(--blue)}.rt small{color:var(--mute)}
+.res small{display:block;color:var(--mute);font-size:13px}.res .e{align-self:flex-start}
+.tag{display:inline-block;font-size:12px;padding:0 6px;border-radius:9px;background:var(--bg);border:1px solid var(--line);margin-right:4px;white-space:nowrap}
+.tag.ok{border-color:#3a9d4a;color:#2d7a3a}.tag.warn{border-color:var(--ochre);color:#94651f}
 .tri{width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:12px solid var(--ochre);flex:none}
 .sub{margin-left:26px;font-size:14px}
 input[type=search],input[type=text],input[type=date],select,textarea{width:100%;font:16px Barlow,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
@@ -87,6 +90,7 @@ ul.list b{font-weight:600}ul.list .e{margin-left:auto;font-variant-numeric:tabul
   <header><div><h1>Carnet de rando</h1><p id="sub">Hérault · données OpenStreetMap</p></div><button class="btn" id="toggle" aria-label="Replier le panneau">▾</button></header>
   <div class="tabs" role="tablist">
     <button role="tab" aria-selected="true" data-p="pCarte">Calques</button>
+    <button role="tab" aria-selected="false" data-p="pFind">Trouver</button>
     <button role="tab" aria-selected="false" data-p="pListe">Liste</button>
     <button role="tab" aria-selected="false" data-p="pMoi">Mes lieux</button>
   </div>
@@ -111,6 +115,7 @@ ul.list b{font-weight:600}ul.list .e{margin-left:auto;font-variant-numeric:tabul
 
     <h2>Van aménagé</h2>
     <label class="lay"><span class="sw" style="background:var(--van)"></span>Aires camping-car <span class="n" id="n-aire"></span><input type="checkbox" data-l="aire" checked></label>
+    <label class="lay"><span class="sw" style="background:#3d4b57;border-radius:3px"></span>Parkings au départ d'un sentier <span class="n" id="n-parking"></span><input type="checkbox" data-l="parking"></label>
     <label class="lay"><span class="sw" style="background:#b08fd0"></span>Vidange / plein d'eau <span class="n" id="n-vidange"></span><input type="checkbox" data-l="vidange"></label>
 
     <h2>Chiens</h2>
@@ -123,6 +128,26 @@ ul.list b{font-weight:600}ul.list .e{margin-left:auto;font-variant-numeric:tabul
 
     <h2>Mes repères</h2>
     <label class="lay"><span class="sw" style="background:#e0b400"></span>Seulement mes favoris / à faire / faits<input type="checkbox" id="onlyMine"></label>
+  </div>
+
+  <div class="pane" id="pFind">
+    <form id="fFind">
+    <h2>Le but</h2>
+    <label class="lay"><input type="checkbox" id="kSom" checked> Sommets</label>
+    <label class="lay"><input type="checkbox" id="kCol"> Cols</label>
+    <div class="sub" style="margin-left:0">Altitude mini : <b id="kEleV">500</b> m<input type="range" id="kEle" min="0" max="1100" step="50" value="500"></div>
+    <label class="lay"><input type="checkbox" id="kRoute" checked> Accessible par un itinéraire balisé</label>
+    <h2>Avec le chien</h2>
+    <select id="kDog" aria-label="Chien"><option value="">Peu importe</option><option value="1">Pas d'interdiction connue</option><option value="2">Sans aucune restriction (ni réserve, ni laisse)</option></select>
+    <h2>En van</h2>
+    <select id="kVan" aria-label="Parking"><option value="0">Peu importe</option><option value="1000">Parking relié à moins de 1 km</option><option value="3000">Parking relié à moins de 3 km</option><option value="8000">Parking relié à moins de 8 km</option></select>
+    <div class="sub" style="margin-left:0;margin-top:6px">Hauteur de mon van : <input type="text" inputmode="decimal" id="kH" value="2.8" style="width:70px;display:inline-block"> m</div>
+    <h2>Mes repères</h2>
+    <select id="kMark" aria-label="Repères"><option value="">Tous</option><option value="notdone">Pas encore faits</option><option value="todo">Seulement « À faire »</option></select>
+    <label class="lay"><input type="checkbox" id="kView"> Seulement dans la zone affichée</label>
+    </form>
+    <h2 id="kCount">Résultats</h2>
+    <ul class="list" id="kList"></ul>
   </div>
 
   <div class="pane" id="pListe">
@@ -193,13 +218,14 @@ const baseName=store.get('base','Topo (OpenTopoMap)');(bases[baseName]||bases['T
 L.control.layers(bases,null,{position:'topright'}).addTo(map);
 L.control.scale({imperial:false}).addTo(map);
 map.on('baselayerchange',e=>store.set('base',e.name));
-map.on('moveend',()=>{const c=map.getCenter();store.set('view',[+c.lat.toFixed(4),+c.lng.toFixed(4),map.getZoom()]);renderList()});
+map.on('moveend',()=>{const c=map.getCenter();store.set('view',[+c.lat.toFixed(4),+c.lng.toFixed(4),map.getZoom()]);renderList();if($('#pFind').classList.contains('on')&&$('#kView').checked)findRandos()});
 
 /* ---------- Classement des données OSM ---------- */
-const COLORS={col:'#8a7a5c',cabane:'#2f6b4f',abri:'#6f9b7f',biv:'#3c8d5a',camping:'#b7a37a',eau:'#2c6fa8',aire:'#7a4fa3',vidange:'#b08fd0',chienOui:'#3a9d4a',chienLaisse:'#c98a2b',chienNon:'#c8372d'};
-const LABEL={sommet:'Sommet',col:'Col',cabane:'Cabane / refuge',abri:'Abri ouvert',biv:'Aire de bivouac',camping:'Camping',eau:"Point d'eau",aire:'Aire camping-car',vidange:'Vidange / eau',chienOui:'Chiens autorisés',chienLaisse:'Chiens en laisse',chienNon:'Chiens interdits'};
+const COLORS={parking:'#3d4b57',col:'#8a7a5c',cabane:'#2f6b4f',abri:'#6f9b7f',biv:'#3c8d5a',camping:'#b7a37a',eau:'#2c6fa8',aire:'#7a4fa3',vidange:'#b08fd0',chienOui:'#3a9d4a',chienLaisse:'#c98a2b',chienNon:'#c8372d'};
+const LABEL={parking:'Parking (départ de sentier)',sommet:'Sommet',col:'Col',cabane:'Cabane / refuge',abri:'Abri ouvert',biv:'Aire de bivouac',camping:'Camping',eau:"Point d'eau",aire:'Aire camping-car',vidange:'Vidange / eau',chienOui:'Chiens autorisés',chienLaisse:'Chiens en laisse',chienNon:'Chiens interdits'};
 const ele=t=>{const v=parseFloat(String(t.ele||'').replace(',','.'));return isNaN(v)?null:Math.round(v)};
 function classify(layer,t){
+  if(layer==='parkings')return 'parking';
   if(layer==='sommets')return t.mountain_pass==='yes'||t.highway==='mountain_pass'?'col':'sommet';
   if(layer==='eau')return 'eau';
   if(layer==='van')return t.amenity==='sanitary_dump_station'?'vidange':'aire';
@@ -231,6 +257,8 @@ $('#fCat').innerHTML=Object.entries(MCAT).map(([k,v])=>`<option value="${k}">${v
 const MARK={fav:['Favori','#e0b400'],todo:['À faire','#2c6fa8'],done:['Fait','#2f6b4f']};
 
 /* ---------- Itinéraires balisés (OSM) ---------- */
+const DOGR={no:'chiens interdits par endroits',leashed:'chiens en laisse par endroits',reserve:'traverse une réserve (chien en laisse ou interdit)'};
+const km=m=>m<1000?Math.round(m/10)*10+' m':(m/1000).toFixed(1).replace('.',',')+' km';
 const rColor=r=>{const n=r.t.network||'';return /iwn|nwn/.test(n)?'#c8372d':n==='rwn'?'#e0a100':'#2c6fa8'};
 const rName=r=>r.t.name||r.t.ref||(r.t.from&&r.t.to?`${r.t.from} → ${r.t.to}`:'Itinéraire sans nom');
 const routeById={}, routeLayer=L.layerGroup();
@@ -244,7 +272,7 @@ for(const r of ROUTES){
 function routePopup(r){
   const t=r.t, peaks=POINTS.filter(p=>(p.c==='sommet'||p.c==='col')&&p.r?.includes(r.id)).sort((a,b)=>(b.e??0)-(a.e??0));
   return `<div class="pop"><h3>${esc(rName(r))}</h3><div class="k">${esc(t.ref||'')} ${/iwn|nwn/.test(t.network||'')?'GR':t.network==='rwn'?'GR de Pays':'Sentier balisé'} · ${r.km} km${t.roundtrip==='yes'?' · boucle':''}</div>
-  ${t.from||t.to?`<div>${esc(t.from||'?')} → ${esc(t.to||'?')}</div>`:''}${t.description?`<p style="margin:4px 0">${esc(t.description)}</p>`:''}
+  ${t.from||t.to?`<div>${esc(t.from||'?')} → ${esc(t.to||'?')}</div>`:''}${r.dog?`<div class="note" style="margin:6px 0">Chiens : ${DOGR[r.dog]} sur une partie du parcours.</div>`:''}${t.description?`<p style="margin:4px 0">${esc(t.description)}</p>`:''}
   ${peaks.length?`<div style="margin:6px 0 2px;font-weight:600">Sommets & cols traversés</div>${peaks.slice(0,12).map(p=>`<button class="rt" data-pt="${p.id}">▲ ${esc(p.name||'Sommet')} <small>${p.e!=null?p.e+' m':''}</small></button>`).join('')}`:''}
   <div class="row"><button class="btn" data-gpxdl="${r.id}">Télécharger GPX</button>${t.website?`<a class="btn" href="${esc(t.website)}" target="_blank" rel="noopener">Site</a>`:''}<a class="btn" href="https://www.openstreetmap.org/relation/${r.id.slice(1)}" target="_blank" rel="noopener">OSM</a></div></div>`;
 }
@@ -326,21 +354,24 @@ for(const d of DOGS){
 }
 
 /* ---------- Marqueurs ---------- */
-const groups={};for(const k of ['route','gpx','sommet','col','cabane','abri','biv','camping','eau','aire','vidange','chienOui','chienLaisse','chienNon'])groups[k]=L.layerGroup();
+const groups={};for(const k of ['route','gpx','parking','sommet','col','cabane','abri','biv','camping','eau','aire','vidange','chienOui','chienLaisse','chienNon'])groups[k]=L.layerGroup();
 const peakIcon=(e,m)=>{const s=e>=900?20:e>=600?17:14,col=m?MARK[m][1]:'#c98a2b';return L.divIcon({className:'pk',iconSize:[s,s],iconAnchor:[s/2,s*0.8],html:`<svg width="${s}" height="${s}" viewBox="0 0 20 20"><path d="M10 2 19 18H1z" fill="${col}" stroke="#fff" stroke-width="2"/></svg>`})};
 function popupHtml(p){
   const t=p.t,rows=[];
   if(p.e!=null)rows.push(['Altitude',p.e+' m']);
   const tr={fee:{yes:'payant',no:'gratuit'},dog:{yes:'oui',no:'interdits',leashed:'en laisse',unleashed:'sans laisse',designated:'zone dédiée'},drinking_water:{yes:'oui',no:'non'},toilets:{yes:'oui',no:'non'},drinkable:{yes:'potable',no:'non potable'}};
   const add=(k,lab)=>{if(t[k])rows.push([lab,tr[k]?.[t[k]]||t[k]])};
-  add('dog','Chiens');add('fee','Tarif');add('capacity','Places');add('drinking_water','Eau potable');add('drinkable','Eau');add('toilets','Toilettes');add('opening_hours','Horaires');add('seasonal','Saison');add('operator','Gestion');add('access','Accès');add('description','Info');
+  add('maxheight','Hauteur max');add('dog','Chiens');add('fee','Tarif');add('capacity','Places');add('drinking_water','Eau potable');add('drinkable','Eau');add('toilets','Toilettes');add('opening_hours','Horaires');add('seasonal','Saison');add('operator','Gestion');add('access','Accès');add('description','Info');
   const m=marks[p.id];
-  const rts=(p.r||[]).map(id=>routeById[id]).filter(Boolean), gp=gpxNear(p);
-  const itin=rts.length||gp.length?`<div style="margin:6px 0 2px;font-weight:600">Itinéraires qui passent ici</div>${gp.map(g=>`<button class="rt" data-gpx="${esc(g.id)}"><span class="ln" style="background:#d6336c"></span> ${esc(g.name)} <small>· ma trace · ${g.km} km${g.dplus?` · D+ ${g.dplus} m`:''}</small></button>`).join('')}${rts.slice(0,8).map(r=>`<button class="rt" data-route="${r.id}"><span class="ln" style="background:${rColor(r)}"></span> ${esc(rName(r))} <small>· ${r.km} km</small></button>`).join('')}${rts.length>8?`<small>+ ${rts.length-8} autres</small>`:''}`:(p.c==='sommet'||p.c==='col'?'<div style="margin:6px 0;color:var(--mute);font-size:13px">Aucun itinéraire balisé connu à moins de 250 m.</div>':'');
+  const rts=(p.r||[]).map(id=>routeById[id]).filter(Boolean).sort((a,b)=>!!a.dog-!!b.dog), gp=gpxNear(p);
+  const itin=rts.length||gp.length?`<div style="margin:6px 0 2px;font-weight:600">Itinéraires qui passent ici</div>${gp.map(g=>`<button class="rt" data-gpx="${esc(g.id)}"><span class="ln" style="background:#d6336c"></span> ${esc(g.name)} <small>· ma trace · ${g.km} km${g.dplus?` · D+ ${g.dplus} m`:''}</small></button>`).join('')}${rts.slice(0,8).map(r=>`<button class="rt" data-route="${r.id}"><span class="ln" style="background:${rColor(r)}"></span> ${esc(rName(r))} <small>· ${r.km} km${r.dog?' · '+DOGR[r.dog]:''}</small></button>`).join('')}${rts.length>8?`<small>+ ${rts.length-8} autres</small>`:''}`:(p.c==='sommet'||p.c==='col'?'<div style="margin:6px 0;color:var(--mute);font-size:13px">Aucun itinéraire balisé connu à moins de 250 m.</div>':'');
+  const pks=(p.pk||[]).map(([id,d,rid])=>({pk:pById[id],d,r:routeById[rid]})).filter(x=>x.pk);
+  const park=pks.length?`<div style="margin:6px 0 2px;font-weight:600">Se garer (départ relié par un sentier)</div>${pks.map(x=>`<button class="rt" data-pt="${x.pk.id}"><span class="ln" style="background:#3d4b57"></span> ${esc(x.pk.name||'Parking')} <small>· ${km(x.d)} du sommet${x.r?' · via '+esc(rName(x.r)):''}${x.pk.t.fee==='yes'?' · payant':''}${x.pk.t.maxheight?' · haut. max '+esc(x.pk.t.maxheight):''}</small></button>`).join('')}`:'';
+  const resv=p.res?'<div class="note" style="margin:6px 0">Dans une réserve naturelle : bivouac interdit, chiens souvent interdits ou en laisse.</div>':'';
   const at=p.name?` · <a href="https://www.google.com/search?q=${encodeURIComponent('site:alltrails.com '+p.name+' Hérault')}" target="_blank" rel="noopener">AllTrails</a>`:'';
   return `<div class="pop"><h3>${esc(p.name||LABEL[p.c])}</h3><div class="k">${esc(LABEL[p.c])}${m?` · <span class="badge" style="background:${MARK[m][1]}">${MARK[m][0]}</span>`:''}</div>
   ${rows.length?`<dl>${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>`:''}
-  ${itin}
+  ${resv}${itin}${park}
   ${t.website?`<a href="${esc(t.website)}" target="_blank" rel="noopener">Site web</a> · `:''}<a href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}" target="_blank" rel="noopener">Itinéraire</a> · <a href="https://www.geoportail.gouv.fr/carte?c=${p.lon},${p.lat}&z=15&l0=GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN25TOUR::GEOPORTAIL:OGC:WMTS(1)&permalink=yes" target="_blank" rel="noopener">IGN</a> · <a href="https://www.openstreetmap.org/${{n:'node',w:'way',r:'relation'}[p.id[0]]}/${p.id.slice(1)}" target="_blank" rel="noopener">OSM</a>${at}
   <div class="row">${Object.entries(MARK).map(([k,v])=>`<button class="btn" ${m===k?`style="background:${v[1]};border-color:${v[1]};color:#fff"`:''} data-mark="${k}" data-id="${p.id}">${v[0]}</button>`).join('')}</div></div>`;
 }
@@ -438,8 +469,56 @@ $('#q').addEventListener('input',e=>{
   $('#list').innerHTML=hits.map(p=>`<li data-id="${p.id}"><span class="sw" style="background:${COLORS[p.c]||'#c98a2b'}"></span><b>${esc(p.name)}</b><span class="e">${esc(LABEL[p.c])}${p.e!=null?' · '+p.e+' m':''}</span></li>`).join('')||'<li style="color:var(--mute)">Aucun résultat.</li>';
 });
 
+/* ---------- Trouver ma rando ---------- */
+function vanOk(pk,h){const m=parseFloat(String(pk.t.maxheight||'').replace(',','.'));return !(m&&h&&m<h)}
+function findRandos(){
+  const want={sommet:$('#kSom').checked,col:$('#kCol').checked},minE=+$('#kEle').value,needR=$('#kRoute').checked,
+    dog=+$('#kDog').value,van=+$('#kVan').value,h=parseFloat($('#kH').value.replace(',','.'))||0,mk=$('#kMark').value,b=$('#kView').checked&&map.getBounds();
+  const routeOk=r=>!dog||!r.dog||(dog===1&&r.dog!=='no');
+  const vans=mine.filter(m=>m.cat==='van');
+  const out=[];
+  for(const p of POINTS){
+    if(!want[p.c]||(p.e??0)<minE)continue;
+    if(b&&!b.contains([p.lat,p.lon]))continue;
+    if(mk==='notdone'&&marks[p.id]==='done'||mk==='todo'&&marks[p.id]!=='todo')continue;
+    if(dog===2&&p.res)continue;
+    const rts=(p.r||[]).map(id=>routeById[id]).filter(r=>r&&routeOk(r));
+    if(needR&&!rts.length)continue;
+    const okIds=new Set(rts.map(r=>r.id));
+    const pks=(p.pk||[]).filter(([id,d,rid])=>pById[id]&&(!needR&&!dog||okIds.has(rid))&&vanOk(pById[id],h));
+    if(van&&!pks.some(([,d])=>d<=van))continue;
+    const best=pks[0],route=best?routeById[best[2]]:rts.sort((a,c)=>a.km-c.km)[0];
+    const myVan=vans.filter(v=>dm(v.lat,v.lon,p.lat,p.lon)<10000).length;
+    out.push({p,route,best,myVan,nR:rts.length});
+  }
+  out.sort((a,c)=>(c.p.e??0)-(a.p.e??0));
+  $('#kCount').textContent=out.length?`${out.length} résultat${out.length>1?'s':''}`:'Aucun résultat';
+  $('#kList').innerHTML=out.slice(0,200).map(x=>{const p=x.p,pk=x.best&&pById[x.best[0]];
+    return `<li class="res" data-k="${p.id}"><span class="${p.c==='sommet'?'tri':'sw'}" style="${p.c==='col'?'background:#8a7a5c':''}"></span><div><b>${esc(p.name||LABEL[p.c])}</b>
+    <small>${x.route?esc(rName(x.route))+' · '+String(x.route.km).replace('.',',')+' km':'Pas d\'itinéraire balisé connu'}${x.nR>1?` (+${x.nR-1})`:''}</small>
+    <small>${pk?`<span class="tag ok">Parking ${km(x.best[1])}</span>`:''}${p.res?'<span class="tag warn">Réserve</span>':x.route?.dog?`<span class="tag warn">${x.route.dog==='no'?'Chien interdit par endroits':'Chien en laisse'}</span>`:dog&&x.route?'<span class="tag ok">Chien OK</span>':''}${x.myVan?`<span class="tag ok">${x.myVan} spot${x.myVan>1?'s':''} van perso</span>`:''}${marks[p.id]?`<span class="tag">${MARK[marks[p.id]][0]}</span>`:''}</small></div>
+    <span class="e">${p.e!=null?p.e+' m':''}</span></li>`}).join('')||'<li style="cursor:default;color:var(--mute)">Assouplis un critère (altitude, parking, chien).</li>';
+}
+$('#fFind').addEventListener('input',()=>{$('#kEleV').textContent=$('#kEle').value;findRandos()});
+$('#fFind').addEventListener('submit',e=>e.preventDefault());
+let finds=null;
+$('#kList').addEventListener('click',e=>{
+  const li=e.target.closest('li[data-k]');if(!li)return;
+  const p=pById[li.dataset.k];if(!p)return;
+  const dog=+$('#kDog').value,h=parseFloat($('#kH').value.replace(',','.'))||0;
+  finds?.remove();finds=L.layerGroup().addTo(map);
+  const pk=(p.pk||[]).find(([id])=>pById[id]&&vanOk(pById[id],h));
+  const r=pk?routeById[pk[2]]:(p.r||[]).map(id=>routeById[id]).find(r=>r&&(!dog||!r.dog||(dog===1&&r.dog!=='no')));
+  if(r){if(!map.hasLayer(groups.route)){$('input[data-l=route]').checked=true;applyLayers()}if(hl)hl.setStyle(baseStyle(hl));hl=r.layer;hl.setStyle(hlStyle);hl.bringToFront()}
+  const pts=[[p.lat,p.lon]];
+  if(pk){const q=pById[pk[0]];pts.push([q.lat,q.lon]);L.circleMarker([q.lat,q.lon],{radius:9,color:'#fff',weight:3,fillColor:'#3d4b57',fillOpacity:1}).bindTooltip(esc(q.name||'Parking'),{permanent:true,direction:'top',offset:[0,-8]}).addTo(finds)}
+  map.fitBounds(L.latLngBounds(pts).pad(0.4),{maxZoom:15});
+  setTimeout(()=>{if(!map.hasLayer(groups[p.c])){$(`input[data-l=${p.c}]`).checked=true;applyLayers()}byId[p.id]?.openPopup()},400);
+  if(matchMedia('(max-width:760px)').matches){$('#side').classList.add('min');setTimeout(()=>map.invalidateSize(),50)}
+});
+
 /* ---------- Onglets ---------- */
-function showTab(id){for(const b of $$('.tabs button'))b.setAttribute('aria-selected',b.dataset.p===id);for(const p of $$('.pane'))p.classList.toggle('on',p.id===id);if(id==='pListe'&&!$('#q').value)renderList()}
+function showTab(id){for(const b of $$('.tabs button'))b.setAttribute('aria-selected',b.dataset.p===id);for(const p of $$('.pane'))p.classList.toggle('on',p.id===id);if(id==='pListe'&&!$('#q').value)renderList();if(id==='pFind')findRandos()}
 for(const b of $$('.tabs button'))b.addEventListener('click',()=>{if(b.dataset.p==='pListe')$('#q').value='';showTab(b.dataset.p)});
 $('#toggle').addEventListener('click',()=>{$('#side').classList.toggle('min');setTimeout(()=>map.invalidateSize(),50)});
 

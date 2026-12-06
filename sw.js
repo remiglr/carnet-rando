@@ -1,8 +1,8 @@
 /* Service worker : l'appli et ses données marchent sans réseau.
-   - appli + données + librairies : servies depuis le cache, mises à jour en arrière-plan
+   - fichiers de l'appli : réseau d'abord (4 s max), sinon cache ; librairies CDN : cache puis mise à jour
    - tuiles de carte : cache d'abord (zones enregistrées + tuiles déjà vues)
    - Supabase : toujours réseau (la synchro gère le hors-ligne elle-même) */
-const APP = 'app-v1';
+const APP = 'app-v2';
 const SHELL = [
   './', 'index.html', 'config.js', 'sync.js', 'offline.js', 'manifest.webmanifest',
   'data/FR-34.js', 'icons/icon-192.png',
@@ -50,7 +50,21 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // Appli, données, librairies, polices : stale-while-revalidate
+  // Fichiers de l'appli (même origine) : réseau d'abord (max 4 s) pour avoir la dernière version, sinon cache
+  if (url.origin === location.origin) {
+    e.respondWith((async () => {
+      const c = await caches.open(APP);
+      const net = fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; });
+      const timeout = new Promise(res => setTimeout(res, 4000, null));
+      const r = await Promise.race([net.catch(() => null), timeout]);
+      if (r) return r;
+      const hit = await c.match(req, { ignoreSearch: true }) || (req.mode === 'navigate' && await c.match('index.html'));
+      return hit || net.catch(() => new Response('Hors-ligne', { status: 503 }));
+    })());
+    return;
+  }
+
+  // Librairies et polices (CDN) : stale-while-revalidate
   e.respondWith((async () => {
     const c = await caches.open(APP);
     const hit = await c.match(req, { ignoreSearch: url.origin === location.origin });
