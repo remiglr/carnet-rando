@@ -2,10 +2,10 @@
    - fichiers de l'appli : réseau d'abord (4 s max), sinon cache ; librairies CDN : cache puis mise à jour
    - tuiles de carte : cache d'abord (zones enregistrées + tuiles déjà vues)
    - Supabase : toujours réseau (la synchro gère le hors-ligne elle-même) */
-const APP = 'app-v4';
+const APP = 'app-v5';
 const SHELL = [
   './', 'index.html', 'config.js', 'sync.js', 'offline.js', 'prep.js', 'manifest.webmanifest',
-  'data/FR-34.js', 'icons/icon-192.png',
+  'data/index.js', 'data/FR-34.js', 'icons/icon-192.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js',

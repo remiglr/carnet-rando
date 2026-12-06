@@ -43,8 +43,8 @@ def overpass(query):
     for attempt in range(10):
         ep = ENDPOINTS[attempt % len(ENDPOINTS)]
         try:
-            r = subprocess.run(["curl", "-s", "-m", "200", "-A", UA, ep, "--data-urlencode", "data=" + query],
-                               capture_output=True, timeout=230)
+            r = subprocess.run(["curl", "-s", "-m", "330", "-A", UA, ep, "--data-urlencode", "data=" + query],
+                               capture_output=True, timeout=360)
             txt = r.stdout.decode("utf-8", "replace")
             if txt.lstrip().startswith("{") and '"remark": "runtime error' not in txt:
                 return json.loads(txt)
@@ -57,7 +57,7 @@ def overpass(query):
 
 
 def area(code):
-    return f'[out:json][timeout:180];area["ISO3166-2"="{code}"]->.a;'
+    return f'[out:json][timeout:300];area["ISO3166-2"="{code}"]->.a;'
 
 
 def point(el):
@@ -379,6 +379,27 @@ def analyse(data):
     print(f"  sommets/cols avec parking relié: {sum(1 for p in data['layers'].get('sommets', []) if p.get('pk'))}")
 
 
+NOMS = {"FR-09": "Ariège", "FR-11": "Aude", "FR-12": "Aveyron", "FR-30": "Gard", "FR-31": "Haute-Garonne",
+        "FR-32": "Gers", "FR-34": "Hérault", "FR-46": "Lot", "FR-48": "Lozère", "FR-65": "Hautes-Pyrénées",
+        "FR-66": "Pyrénées-Orientales", "FR-81": "Tarn", "FR-82": "Tarn-et-Garonne"}
+
+
+def build_index(root):
+    """data/index.js : liste des départements disponibles (nom, emprise, taille) pour le chargement à la demande."""
+    out = []
+    for f in sorted(root.glob("FR-*.js")):
+        txt = f.read_text(encoding="utf-8")
+        d = json.loads(txt[txt.index("push(") + 5:txt.rindex(")")])
+        pts = [(p["lat"], p["lon"]) for arr in d["layers"].values() for p in arr]
+        if not pts:
+            continue
+        lats, lons = [a for a, _ in pts], [b for _, b in pts]
+        out.append({"code": d["code"], "name": NOMS.get(d["code"], d["code"]), "kb": len(txt) // 1024,
+                    "bbox": [round(min(lats), 3), round(min(lons), 3), round(max(lats), 3), round(max(lons), 3)]})
+    (root / "index.js").write_text("window.RANDO_INDEX=" + json.dumps(out, ensure_ascii=False) + ";\n", encoding="utf-8")
+    print(f"index : {len(out)} départements")
+
+
 def main():
     args = sys.argv[1:]
     only = None
@@ -386,6 +407,8 @@ def main():
         i = args.index("--only")
         only = set(args[i + 1].split(","))
         del args[i:i + 2]
+    if args == ["--index"]:
+        return build_index(pathlib.Path(__file__).resolve().parent.parent / "data")
     codes = args or ["FR-34"]
     root = pathlib.Path(__file__).resolve().parent.parent / "data"
     root.mkdir(exist_ok=True)
@@ -429,6 +452,7 @@ def main():
         js = "window.RANDO_DATA=window.RANDO_DATA||[];window.RANDO_DATA.push(" + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ");\n"
         f.write_text(js, encoding="utf-8")
         print(f"  -> data/{code}.js ({len(js)//1024} Ko)")
+    build_index(root)
 
 
 if __name__ == "__main__":
