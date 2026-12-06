@@ -2,7 +2,7 @@
    - fichiers de l'appli : réseau d'abord (4 s max), sinon cache ; librairies CDN : cache puis mise à jour
    - tuiles de carte : cache d'abord (zones enregistrées + tuiles déjà vues)
    - Supabase : toujours réseau (la synchro gère le hors-ligne elle-même) */
-const APP = 'app-v2';
+const APP = 'app-v3';
 const SHELL = [
   './', 'index.html', 'config.js', 'sync.js', 'offline.js', 'manifest.webmanifest',
   'data/FR-34.js', 'icons/icon-192.png',
@@ -54,7 +54,8 @@ self.addEventListener('fetch', e => {
   if (url.origin === location.origin) {
     e.respondWith((async () => {
       const c = await caches.open(APP);
-      const net = fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; });
+      // no-cache : revalide auprès du serveur (304 si inchangé) au lieu du cache HTTP de 10 min de GitHub Pages
+      const net = fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(r => { if (r.ok) c.put(req.url, r.clone()); return r; });
       const timeout = new Promise(res => setTimeout(res, 4000, null));
       const r = await Promise.race([net.catch(() => null), timeout]);
       if (r) return r;
