@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Carnet de rando – Hérault</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f6b4f">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&family=Barlow:wght@400;600&display=swap">
+<style>
+/* VOICE: carnet de terrain, net et utile
+   IDEA: une carte topo pliée avec sa légende cartouche
+   PICTURE: la carte elle-même, plein écran
+   COLOUR: vert garrigue, ocre calcaire, encre ardoise, rouge balise GR
+   LAYOUT: cartouche latéral (filtres, liste) + carte ; tiroir en bas sur mobile */
+:root{--bg:#f6f3ea;--panel:#fffdf7;--ink:#24302b;--mute:#66736c;--line:#ddd6c4;--green:#2f6b4f;--ochre:#c98a2b;--red:#c8372d;--blue:#2c6fa8;--van:#7a4fa3;--dog:#a0522d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{font:15px/1.45 Barlow,system-ui,sans-serif;color:var(--ink);background:var(--bg);display:grid;grid-template-columns:340px 1fr;height:100dvh;overflow:hidden}
+#side{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;z-index:1000}
+header{padding:14px 16px 10px;border-bottom:3px solid var(--red)}
+h1{font:700 24px/1.05 "Barlow Semi Condensed",sans-serif;margin:0}
+header p{margin:2px 0 0;color:var(--mute);font-size:13px}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;background:none;padding:10px 4px;font:600 14px Barlow,sans-serif;color:var(--mute);cursor:pointer;border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--green)}
+.pane{overflow:auto;padding:12px 16px 24px;flex:1;display:none}.pane.on{display:block}
+h2{font:700 15px "Barlow Semi Condensed",sans-serif;margin:16px 0 6px;color:var(--green)}
+h2:first-child{margin-top:4px}
+.lay{display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer}
+.lay input{width:18px;height:18px;accent-color:var(--green)}
+.lay .n{margin-left:auto;color:var(--mute);font-size:13px}
+.sw{width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0004;flex:none}
+.ln{display:inline-block;width:18px;height:4px;border-radius:2px;flex:none;vertical-align:middle}
+.rt{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:5px 0;font:14px Barlow,sans-serif;color:var(--ink);cursor:pointer}
+.rt:hover{color:var(--blue)}.rt small{color:var(--mute)}
+.tri{width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:12px solid var(--ochre);flex:none}
+.sub{margin-left:26px;font-size:14px}
+input[type=search],input[type=text],input[type=date],select,textarea{width:100%;font:16px Barlow,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--ochre)}
+.btn{font:600 14px Barlow,sans-serif;padding:9px 12px;border-radius:6px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;min-height:40px}
+.btn.pri{background:var(--green);border-color:var(--green);color:#fff}
+.btn.on{background:var(--red);border-color:var(--red);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.note{font-size:13px;color:var(--mute);background:var(--bg);border-left:3px solid var(--ochre);padding:8px 10px;margin:8px 0;border-radius:0 6px 6px 0}
+ul.list{list-style:none;margin:0;padding:0}
+ul.list li{padding:8px 4px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;gap:8px;align-items:baseline}
+ul.list li:hover{background:var(--bg)}
+ul.list b{font-weight:600}ul.list .e{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
+#map{height:100%;background:#e8e4d8}
+.pop h3{font:700 17px "Barlow Semi Condensed",sans-serif;margin:0 0 2px}
+.pop .k{color:var(--mute);font-size:13px;margin-bottom:6px}
+.pop dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0;font-size:13px}.pop dt{color:var(--mute)}.pop dd{margin:0}
+.pop .row{margin:6px 0 0}.pop .btn{min-height:32px;padding:5px 9px;font-size:13px}
+.pop a{color:var(--blue)}.pop a.btn{color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:10px;color:#fff}
+.mk{border-radius:50%;border:2px solid #fff;box-shadow:0 1px 3px #0006}
+.pk svg{filter:drop-shadow(0 1px 1px #0007)}
+.mine{font-size:15px;line-height:22px;text-align:center;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 4px #0008;color:#fff}
+.mine span{display:inline-block;transform:rotate(45deg);font-weight:700}
+#addhint{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:1001;background:var(--red);color:#fff;padding:8px 14px;border-radius:20px;font-weight:600;display:none;box-shadow:0 2px 8px #0005}
+#dlg{position:fixed;inset:0;background:#0006;z-index:2000;display:none;align-items:center;justify-content:center;padding:16px}
+#dlg form{background:var(--panel);border-radius:10px;padding:18px;width:min(420px,100%);display:grid;gap:10px;max-height:90dvh;overflow:auto}
+#dlg label{font-size:13px;color:var(--mute);display:grid;gap:3px}
+#toggle{display:none}
+.mapwrap{position:relative;height:100%}
+.mapwrap{padding-top:env(safe-area-inset-top)}
+#sync input{margin-bottom:6px}#sync .ok{color:var(--green);font-weight:600}
+@media(max-width:760px){
+ body{grid-template-columns:1fr;grid-template-rows:1fr auto}
+ #side{grid-row:2;max-height:46dvh;padding-bottom:env(safe-area-inset-bottom);border-right:0;border-top:1px solid var(--line)}
+ #side.min .pane,#side.min .tabs{display:none}
+ #toggle{display:block;margin-left:auto}
+ header{display:flex;align-items:center;gap:8px;padding:8px 12px}
+ header p{display:none}
+ .mapwrap{grid-row:1}
+}
+</style>
+</head>
+<body>
+<aside id="side">
+  <header><div><h1>Carnet de rando</h1><p id="sub">Hérault · données OpenStreetMap</p></div><button class="btn" id="toggle" aria-label="Replier le panneau">▾</button></header>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-p="pCarte">Calques</button>
+    <button role="tab" aria-selected="false" data-p="pListe">Liste</button>
+    <button role="tab" aria-selected="false" data-p="pMoi">Mes lieux</button>
+  </div>
+
+  <div class="pane on" id="pCarte">
+    <input type="search" id="q" placeholder="Chercher un sommet, un lieu…">
+    <h2>Altitude</h2>
+    <label class="lay"><span class="tri"></span>Sommets <span class="n" id="n-sommet"></span><input type="checkbox" data-l="sommet" checked></label>
+    <label class="lay"><span class="sw" style="background:#8a7a5c"></span>Cols <span class="n" id="n-col"></span><input type="checkbox" data-l="col"></label>
+    <div class="sub">Altitude mini : <b id="eleV">0</b> m<input type="range" id="ele" min="0" max="1100" step="50" value="0"></div>
+    <h2>Itinéraires</h2>
+    <label class="lay"><span class="ln" style="background:#c8372d"></span>Balisés : GR, GR de Pays, PR <span class="n" id="n-route"></span><input type="checkbox" data-l="route" checked></label>
+    <label class="lay"><span class="ln" style="background:#d6336c;height:5px"></span>Mes traces GPX (AllTrails…) <span class="n" id="n-gpx"></span><input type="checkbox" data-l="gpx" checked></label>
+    <div class="sub" style="font-size:13px;color:var(--mute)"><span class="ln" style="background:#c8372d"></span> GR &nbsp;<span class="ln" style="background:#e0a100"></span> GR de Pays &nbsp;<span class="ln" style="background:#2c6fa8"></span> PR / local</div>
+
+    <h2>Dormir dehors</h2>
+    <label class="lay"><span class="sw" style="background:var(--green)"></span>Cabanes, refuges, abris fermés <span class="n" id="n-cabane"></span><input type="checkbox" data-l="cabane" checked></label>
+    <label class="lay"><span class="sw" style="background:#6f9b7f"></span>Abris ouverts <span class="n" id="n-abri"></span><input type="checkbox" data-l="abri"></label>
+    <label class="lay"><span class="sw" style="background:#3c8d5a;border-radius:3px"></span>Aires de bivouac (rares dans OSM) <span class="n" id="n-biv"></span><input type="checkbox" data-l="biv" checked></label>
+    <label class="lay"><span class="sw" style="background:#b7a37a"></span>Campings <span class="n" id="n-camping"></span><input type="checkbox" data-l="camping"></label>
+    <label class="lay"><span class="sw" style="background:var(--blue)"></span>Eau (fontaines, sources) <span class="n" id="n-eau"></span><input type="checkbox" data-l="eau"></label>
+
+    <h2>Van aménagé</h2>
+    <label class="lay"><span class="sw" style="background:var(--van)"></span>Aires camping-car <span class="n" id="n-aire"></span><input type="checkbox" data-l="aire" checked></label>
+    <label class="lay"><span class="sw" style="background:#b08fd0"></span>Vidange / plein d'eau <span class="n" id="n-vidange"></span><input type="checkbox" data-l="vidange"></label>
+
+    <h2>Chiens</h2>
+    <label class="lay"><span class="sw" style="background:#3a9d4a"></span>Autorisés <span class="n" id="n-chienOui"></span><input type="checkbox" data-l="chienOui"></label>
+    <label class="lay"><span class="sw" style="background:var(--ochre)"></span>En laisse <span class="n" id="n-chienLaisse"></span><input type="checkbox" data-l="chienLaisse"></label>
+    <label class="lay"><span class="sw" style="background:var(--red)"></span>Interdits <span class="n" id="n-chienNon"></span><input type="checkbox" data-l="chienNon" checked></label>
+    <div class="sub" style="font-size:13px;color:var(--mute);margin-left:0">Points = lieux · traits = sentiers · surfaces = plages, parcs, zones</div>
+    <label class="lay"><span class="sw" style="background:#c8372d55;border-radius:2px;border-color:var(--red)"></span>Réserves & zones protégées <span class="n" id="n-zone"></span><input type="checkbox" data-l="zone" checked></label>
+    <div class="note">Dans les réserves naturelles, le bivouac est en général interdit et les chiens interdits ou tenus en laisse : vérifie le règlement de chaque réserve. En été, l'accès aux massifs de l'Hérault peut être restreint selon le risque incendie : consulte la carte du jour de la préfecture avant de partir.</div>
+
+    <h2>Mes repères</h2>
+    <label class="lay"><span class="sw" style="background:#e0b400"></span>Seulement mes favoris / à faire / faits<input type="checkbox" id="onlyMine"></label>
+  </div>
+
+  <div class="pane" id="pListe">
+    <div class="row"><select id="lsrc" aria-label="Type de lieu">
+      <option value="sommet">Sommets (par altitude)</option><option value="route">Itinéraires balisés (par longueur)</option><option value="gpx">Mes traces GPX</option><option value="col">Cols</option><option value="cabane">Cabanes / refuges</option>
+      <option value="biv">Aires de bivouac</option><option value="aire">Aires camping-car</option><option value="chienNon">Chiens interdits</option><option value="marks">Mes favoris / à faire / faits</option>
+    </select></div>
+    <label class="lay"><input type="checkbox" id="inView" checked> Seulement dans la zone affichée</label>
+    <ul class="list" id="list"></ul>
+  </div>
+
+  <div class="pane" id="pMoi">
+    <p>Ajoute tes propres spots : bivouacs testés, coins où dormir en van, balades avec le chien…</p>
+    <div class="row"><button class="btn pri" id="addBtn">+ Ajouter un lieu sur la carte</button></div>
+    <ul class="list" id="mineList"></ul>
+    <h2>Traces GPX (AllTrails, Visorando…)</h2>
+    <p style="font-size:14px;margin:4px 0">Dans AllTrails (site ou appli, abonnement requis), ouvre un itinéraire → Télécharger / Exporter → GPX, puis importe le fichier ici. Les sommets traversés sont reconnus automatiquement.</p>
+    <div class="row"><label class="btn pri">Importer des fichiers GPX<input type="file" id="gpxIn" accept=".gpx,application/gpx+xml" multiple hidden></label></div>
+    <ul class="list" id="gpxList"></ul>
+    <h2>Synchronisation</h2>
+    <div id="sync"><p class="note">Chargement…</p></div>
+    <h2>Sauvegarde</h2>
+    <div class="note">Connecté, tout est synchronisé entre ton téléphone et ton ordinateur. Tu peux aussi exporter un fichier .json de secours.</div>
+    <div class="row"><button class="btn" id="exp">Exporter</button><label class="btn">Importer<input type="file" id="imp" accept=".json" hidden></label></div>
+    <h2>Hors-ligne</h2>
+    <p style="font-size:14px;margin:4px 0">Avant de partir, cadre la zone de ta rando sur la carte puis enregistre-la : le fond <b>Plan IGN</b> sera disponible sans réseau (zooms jusqu'à 16).</p>
+    <div class="row"><button class="btn" id="offBtn">Enregistrer la zone affichée</button><button class="btn" id="offClear">Vider</button></div>
+    <p class="note" id="offInfo" style="display:none"></p>
+    <h2>Sources</h2>
+    <p class="note" id="src"></p>
+  </div>
+</aside>
+
+<div class="mapwrap"><div id="map"></div><div id="addhint">Touche la carte pour placer le lieu · Échap pour annuler</div></div>
+
+<div id="dlg"><form id="frm">
+  <h3 style="margin:0;font:700 19px 'Barlow Semi Condensed',sans-serif" id="dlgT">Nouveau lieu</h3>
+  <label>Nom<input type="text" id="fName" required></label>
+  <label>Type<select id="fCat"></select></label>
+  <label>Date<input type="date" id="fDate"></label>
+  <label>Note<select id="fRate"><option value="0">—</option><option value="1">★</option><option value="2">★★</option><option value="3">★★★</option><option value="4">★★★★</option><option value="5">★★★★★</option></select></label>
+  <label><span><input type="checkbox" id="fDog"> Chien OK ici</span></label>
+  <label>Commentaire<textarea id="fNote" rows="3" placeholder="Accès, eau, vue, réseau, bruit…"></textarea></label>
+  <div class="row" style="justify-content:space-between"><button type="button" class="btn" id="fDel">Supprimer</button><span><button type="button" class="btn" id="fCancel">Annuler</button> <button class="btn pri">Enregistrer</button></span></div>
+</form></div>
+
+<!-- Données par département : ajoute ici data/FR-xx.js après l'avoir téléchargé avec outils/fetch_osm.py -->
+<script src="data/FR-34.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('rando.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('rando.'+k,JSON.stringify(v))}catch{}}};
+
+/* ---------- Carte ---------- */
+const map=L.map('map',{zoomControl:true,preferCanvas:true}).setView(store.get('view',[43.62,3.35,9]).slice(0,2),store.get('view',[0,0,9])[2]);
+const ign=(layer,fmt='image/png')=>`https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&FORMAT=${fmt}&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}`;
+const bases={
+  'Topo (OpenTopoMap)':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap, SRTM, © OpenTopoMap (CC-BY-SA)'}),
+  'Plan IGN':L.tileLayer(ign('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2'),{maxZoom:19,attribution:'© IGN – Géoplateforme'}),
+  'Photos aériennes IGN':L.tileLayer(ign('ORTHOIMAGERY.ORTHOPHOTOS','image/jpeg'),{maxZoom:19,attribution:'© IGN – Géoplateforme'}),
+  'OpenStreetMap':L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'})
+};
+const baseName=store.get('base','Topo (OpenTopoMap)');(bases[baseName]||bases['Topo (OpenTopoMap)']).addTo(map);
+L.control.layers(bases,null,{position:'topright'}).addTo(map);
+L.control.scale({imperial:false}).addTo(map);
+map.on('baselayerchange',e=>store.set('base',e.name));
+map.on('moveend',()=>{const c=map.getCenter();store.set('view',[+c.lat.toFixed(4),+c.lng.toFixed(4),map.getZoom()]);renderList()});
+
+/* ---------- Classement des données OSM ---------- */
+const COLORS={col:'#8a7a5c',cabane:'#2f6b4f',abri:'#6f9b7f',biv:'#3c8d5a',camping:'#b7a37a',eau:'#2c6fa8',aire:'#7a4fa3',vidange:'#b08fd0',chienOui:'#3a9d4a',chienLaisse:'#c98a2b',chienNon:'#c8372d'};
+const LABEL={sommet:'Sommet',col:'Col',cabane:'Cabane / refuge',abri:'Abri ouvert',biv:'Aire de bivouac',camping:'Camping',eau:"Point d'eau",aire:'Aire camping-car',vidange:'Vidange / eau',chienOui:'Chiens autorisés',chienLaisse:'Chiens en laisse',chienNon:'Chiens interdits'};
+const ele=t=>{const v=parseFloat(String(t.ele||'').replace(',','.'));return isNaN(v)?null:Math.round(v)};
+function classify(layer,t){
+  if(layer==='sommets')return t.mountain_pass==='yes'||t.highway==='mountain_pass'?'col':'sommet';
+  if(layer==='eau')return 'eau';
+  if(layer==='van')return t.amenity==='sanitary_dump_station'?'vidange':'aire';
+  if(layer==='chiens')return t.dog==='no'?'chienNon':(t.dog==='leashed'?'chienLaisse':'chienOui');
+  if(layer==='bivouac'){
+    if(t.bivouac==='no')return null;
+    if(t.camp_site==='basic'||t.backcountry==='yes'||/^(yes|designated|permissive)$/.test(t.bivouac||''))return 'biv';
+    if(t.tourism==='wilderness_hut'||/^(basic_hut|lean_to)$/.test(t.shelter_type||''))return 'cabane';
+    if(t.tourism==='camp_site')return 'camping';
+    return 'abri';
+  }
+}
+const POINTS=[], ZONES=[], ROUTES=[], DOGS=[], depts=[];
+for(const d of (window.RANDO_DATA||[])){
+  depts.push(d);
+  for(const [layer,arr] of Object.entries(d.layers))for(const p of arr){const c=classify(layer,p.t);if(c)POINTS.push({...p,c,e:ele(p.t),name:p.t.name||''})}
+  ZONES.push(...d.zones);ROUTES.push(...(d.routes||[]));DOGS.push(...(d.dogs||[]));
+}
+const dm=(a1,b1,a2,b2)=>{const x=(b2-b1)*Math.cos((a1+a2)*Math.PI/360)*111320,y=(a2-a1)*110540;return Math.hypot(x,y)};
+$('#src').innerHTML=depts.map(d=>`${esc(d.code)} : OpenStreetMap, extrait du ${esc(d.date)}`).join('<br>')+'<br>Mettre à jour : <code>python outils/fetch_osm.py FR-34</code>';
+$('#sub').textContent=(depts.length>1?depts.length+' départements':'Hérault')+' · données OpenStreetMap';
+
+/* ---------- Repères perso ---------- */
+let marks=store.get('marks',{});
+const meta=store.get('meta',{}), dirty=new Set(store.get('dirty',[]));   // id OSM -> 'fav' | 'todo' | 'done'
+let mine=store.get('mine',[]);     // lieux ajoutés
+const MCAT={bivouac:['Bivouac','#2f6b4f','⛺'],van:['Nuit en van','#7a4fa3','V'],sommet:['Sommet','#c98a2b','▲'],chien:['Balade chien','#a0522d','C'],eau:['Eau','#2c6fa8','E'],autre:['Autre','#555','•']};
+$('#fCat').innerHTML=Object.entries(MCAT).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
+const MARK={fav:['Favori','#e0b400'],todo:['À faire','#2c6fa8'],done:['Fait','#2f6b4f']};
+
+/* ---------- Itinéraires balisés (OSM) ---------- */
+const rColor=r=>{const n=r.t.network||'';return /iwn|nwn/.test(n)?'#c8372d':n==='rwn'?'#e0a100':'#2c6fa8'};
+const rName=r=>r.t.name||r.t.ref||(r.t.from&&r.t.to?`${r.t.from} → ${r.t.to}`:'Itinéraire sans nom');
+const routeById={}, routeLayer=L.layerGroup();
+let hl=null;
+const hlStyle={weight:7,opacity:1}, baseStyle=l=>({weight:l._g?4:3,opacity:.85});
+for(const r of ROUTES){
+  routeById[r.id]=r;
+  r.layer=L.polyline(r.lines,{color:rColor(r),weight:3,opacity:.85}).addTo(routeLayer);
+  r.layer.bindPopup(()=>routePopup(r),{maxWidth:300});
+}
+function routePopup(r){
+  const t=r.t, peaks=POINTS.filter(p=>(p.c==='sommet'||p.c==='col')&&p.r?.includes(r.id)).sort((a,b)=>(b.e??0)-(a.e??0));
+  return `<div class="pop"><h3>${esc(rName(r))}</h3><div class="k">${esc(t.ref||'')} ${/iwn|nwn/.test(t.network||'')?'GR':t.network==='rwn'?'GR de Pays':'Sentier balisé'} · ${r.km} km${t.roundtrip==='yes'?' · boucle':''}</div>
+  ${t.from||t.to?`<div>${esc(t.from||'?')} → ${esc(t.to||'?')}</div>`:''}${t.description?`<p style="margin:4px 0">${esc(t.description)}</p>`:''}
+  ${peaks.length?`<div style="margin:6px 0 2px;font-weight:600">Sommets & cols traversés</div>${peaks.slice(0,12).map(p=>`<button class="rt" data-pt="${p.id}">▲ ${esc(p.name||'Sommet')} <small>${p.e!=null?p.e+' m':''}</small></button>`).join('')}`:''}
+  <div class="row"><button class="btn" data-gpxdl="${r.id}">Télécharger GPX</button>${t.website?`<a class="btn" href="${esc(t.website)}" target="_blank" rel="noopener">Site</a>`:''}<a class="btn" href="https://www.openstreetmap.org/relation/${r.id.slice(1)}" target="_blank" rel="noopener">OSM</a></div></div>`;
+}
+function highlight(obj){
+  if(hl)hl.setStyle(baseStyle(hl));
+  hl=obj.layer;hl.setStyle(hlStyle);hl.bringToFront();
+  const g=obj.layer._g?'gpx':'route';if(!map.hasLayer(groups[g])){$(`input[data-l=${g}]`).checked=true;applyLayers()}
+  map.fitBounds(hl.getBounds(),{padding:[30,30]});
+}
+function downloadGpx(name,lines){
+  const x=s=>esc(s);
+  const g=`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Carnet de rando" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${x(name)}</name>${lines.map(l=>`<trkseg>${l.map(([a,b])=>`<trkpt lat="${a}" lon="${b}"/>`).join('')}</trkseg>`).join('')}</trk></gpx>`;
+  const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(new Blob([g],{type:'application/gpx+xml'})),download:name.replace(/[^\w\-éèàçêîôû ]+/gi,'_').slice(0,60)+'.gpx'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
+/* ---------- Mes traces GPX ---------- */
+let gpx=store.get('gpx',[]);
+const gpxLayer=L.layerGroup();
+function simp(pts,tol){ // Douglas-Peucker
+  if(pts.length<3)return pts;const keep=new Uint8Array(pts.length);keep[0]=keep[pts.length-1]=1;const st=[[0,pts.length-1]];
+  while(st.length){const [s,e]=st.pop();let best=0,idx=-1;const [x1,y1]=pts[s],[x2,y2]=pts[e],dx=x2-x1,dy=y2-y1,L2=dx*dx+dy*dy;
+    for(let i=s+1;i<e;i++){const [x,y]=pts[i];let t=L2?((x-x1)*dx+(y-y1)*dy)/L2:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(x-x1-t*dx,y-y1-t*dy);if(d>best){best=d;idx=i}}
+    if(best>tol&&idx>0){keep[idx]=1;st.push([s,idx],[idx,e])}}
+  return pts.filter((_,i)=>keep[i]);
+}
+function parseGpx(txt,file){
+  const doc=new DOMParser().parseFromString(txt,'application/xml');
+  const segs=[...doc.getElementsByTagName('trkseg'),...doc.getElementsByTagName('rte')].map(s=>[...s.children].filter(n=>/^(trkpt|rtept)$/.test(n.localName)).map(n=>[+n.getAttribute('lat'),+n.getAttribute('lon'),parseFloat(n.getElementsByTagName('ele')[0]?.textContent)]).filter(p=>!isNaN(p[0])));
+  const lines=segs.filter(s=>s.length>1);if(!lines.length)return null;
+  let km=0,dplus=0;for(const l of lines){let last=null;for(let i=1;i<l.length;i++)km+=dm(l[i-1][0],l[i-1][1],l[i][0],l[i][1])/1000;for(const p of l){if(isNaN(p[2]))continue;if(last==null)last=p[2];else if(p[2]-last>3){dplus+=p[2]-last;last=p[2]}else if(last-p[2]>3)last=p[2]}}
+  const name=doc.querySelector('trk>name, rte>name, metadata>name')?.textContent?.trim()||file.replace(/\.gpx$/i,'');
+  return {id:'g'+Date.now()+Math.random().toString(36).slice(2,6),name,km:+km.toFixed(1),dplus:Math.round(dplus),added:new Date().toISOString().slice(0,10),
+    lines:lines.map(l=>simp(l.map(p=>[+p[0].toFixed(5),+p[1].toFixed(5)]),0.00004))};
+}
+// distance (m) d'un point à une polyligne, segment par segment
+function lineDist(l,lat,lon){
+  const k=Math.cos(lat*Math.PI/180)*111320,K=110540;let best=Infinity;
+  for(let i=0;i<l.length;i++){
+    const ax=(l[i][1]-lon)*k,ay=(l[i][0]-lat)*K;
+    if(i===l.length-1||l.length===1){best=Math.min(best,Math.hypot(ax,ay));break}
+    const bx=(l[i+1][1]-lon)*k,by=(l[i+1][0]-lat)*K,dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy;
+    const t=L2?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L2)):0;best=Math.min(best,Math.hypot(ax+t*dx,ay+t*dy));
+  }
+  return best;
+}
+const nearG=(g,p)=>{if(!g.bb)g.bb=L.latLngBounds(g.lines.flat()).pad(0.05);return g.bb.contains([p.lat,p.lon])&&g.lines.some(l=>lineDist(l,p.lat,p.lon)<=250)};
+function gpxNear(p){return gpx.filter(g=>nearG(g,p))}
+function gpxPeaks(g){return POINTS.filter(p=>(p.c==='sommet'||p.c==='col')&&nearG(g,p)).sort((a,b)=>(b.e??0)-(a.e??0))}
+function renderGpx(){
+  gpxLayer.clearLayers();
+  for(const g of gpx){
+    g.layer=L.polyline(g.lines,{color:'#d6336c',weight:4,opacity:.9});g.layer._g=1;
+    g.layer.bindPopup(()=>{const pk=gpxPeaks(g);return `<div class="pop"><h3>${esc(g.name)}</h3><div class="k">Ma trace · ${g.km} km${g.dplus?` · D+ ${g.dplus} m`:''} · importée le ${esc(g.added)}</div>
+      ${pk.length?`<div style="margin:6px 0 2px;font-weight:600">Sommets & cols traversés</div>${pk.slice(0,12).map(p=>`<button class="rt" data-pt="${p.id}">▲ ${esc(p.name||'Sommet')} <small>${p.e!=null?p.e+' m':''}</small></button>`).join('')}`:'<div style="color:var(--mute);font-size:13px">Aucun sommet connu sur cette trace.</div>'}
+      <div class="row"><button class="btn" data-gpxdone="${esc(g.id)}">Marquer ses sommets « Fait »</button><button class="btn" data-gpxdel="${esc(g.id)}">Supprimer</button></div></div>`},{maxWidth:300}).addTo(gpxLayer);
+  }
+  $('#gpxList').innerHTML=gpx.length?gpx.map(g=>`<li data-gpxli="${esc(g.id)}"><span class="ln" style="background:#d6336c"></span><b>${esc(g.name)}</b><span class="e">${g.km} km</span></li>`).join(''):'<li style="cursor:default;color:var(--mute)">Aucune trace importée.</li>';
+  const n=$('#n-gpx');if(n)n.textContent=gpx.length;
+}
+$('#gpxIn').addEventListener('change',async e=>{
+  let ok=0,bad=0;
+  for(const f of e.target.files){try{const g=parseGpx(await f.text(),f.name);if(g){gpx.push(g);touch('gpx',g.id);ok++}else bad++}catch{bad++}}
+  saveGpx();renderGpx();buildMarkers();applyLayers();
+  alertBox(`${ok} trace(s) importée(s)${bad?`, ${bad} fichier(s) illisible(s)`:''}.`);
+  if(ok)highlight(gpx[gpx.length-1]);e.target.value='';
+});
+$('#gpxList').addEventListener('click',e=>{const li=e.target.closest('[data-gpxli]');if(li){const g=gpx.find(x=>x.id===li.dataset.gpxli);highlight(g);g.layer.openPopup()}});
+const saveGpx=()=>store.set('gpx',gpx.map(({layer,bb,...g})=>g));
+
+/* ---------- Zones et chemins chiens ---------- */
+const DOGKIND=t=>t.natural==='beach'?'Plage':t.leisure==='dog_park'?'Parc à chiens':t.leisure==='park'||t.leisure==='garden'?'Parc / jardin':t.highway?'Sentier / voie':t.leisure==='nature_reserve'?'Réserve':'Zone';
+const dogShapes=[];
+for(const d of DOGS){
+  const c=d.t.dog==='no'?'chienNon':d.t.dog==='leashed'?'chienLaisse':'chienOui', col=COLORS[c];
+  const lays=[...d.polys.map(r=>L.polygon(r,{color:col,weight:2,fillColor:col,fillOpacity:.3})),...d.lines.map(l=>L.polyline(l,{color:col,weight:5,opacity:.85}))];
+  const fg=L.featureGroup(lays);
+  fg.bindPopup(`<div class="pop"><h3>${esc(d.t.name||DOGKIND(d.t))}</h3><div class="k">${esc(DOGKIND(d.t))}</div><dl><dt>Chiens</dt><dd>${esc({no:'interdits',leashed:'en laisse',yes:'autorisés',unleashed:'autorisés sans laisse',designated:'zone dédiée'}[d.t.dog]||d.t.dog)}</dd>${d.t.seasonal?`<dt>Saison</dt><dd>${esc(d.t.seasonal)}</dd>`:''}${d.t.description?`<dt>Info</dt><dd>${esc(d.t.description)}</dd>`:''}</dl><a href="https://www.openstreetmap.org/${{w:'way',r:'relation',n:'node'}[d.id[0]]}/${d.id.slice(1)}" target="_blank" rel="noopener">OSM</a></div>`);
+  dogShapes.push({c,layer:fg});
+}
+
+/* ---------- Marqueurs ---------- */
+const groups={};for(const k of ['route','gpx','sommet','col','cabane','abri','biv','camping','eau','aire','vidange','chienOui','chienLaisse','chienNon'])groups[k]=L.layerGroup();
+const peakIcon=(e,m)=>{const s=e>=900?20:e>=600?17:14,col=m?MARK[m][1]:'#c98a2b';return L.divIcon({className:'pk',iconSize:[s,s],iconAnchor:[s/2,s*0.8],html:`<svg width="${s}" height="${s}" viewBox="0 0 20 20"><path d="M10 2 19 18H1z" fill="${col}" stroke="#fff" stroke-width="2"/></svg>`})};
+function popupHtml(p){
+  const t=p.t,rows=[];
+  if(p.e!=null)rows.push(['Altitude',p.e+' m']);
+  const tr={fee:{yes:'payant',no:'gratuit'},dog:{yes:'oui',no:'interdits',leashed:'en laisse',unleashed:'sans laisse',designated:'zone dédiée'},drinking_water:{yes:'oui',no:'non'},toilets:{yes:'oui',no:'non'},drinkable:{yes:'potable',no:'non potable'}};
+  const add=(k,lab)=>{if(t[k])rows.push([lab,tr[k]?.[t[k]]||t[k]])};
+  add('dog','Chiens');add('fee','Tarif');add('capacity','Places');add('drinking_water','Eau potable');add('drinkable','Eau');add('toilets','Toilettes');add('opening_hours','Horaires');add('seasonal','Saison');add('operator','Gestion');add('access','Accès');add('description','Info');
+  const m=marks[p.id];
+  const rts=(p.r||[]).map(id=>routeById[id]).filter(Boolean), gp=gpxNear(p);
+  const itin=rts.length||gp.length?`<div style="margin:6px 0 2px;font-weight:600">Itinéraires qui passent ici</div>${gp.map(g=>`<button class="rt" data-gpx="${esc(g.id)}"><span class="ln" style="background:#d6336c"></span> ${esc(g.name)} <small>· ma trace · ${g.km} km${g.dplus?` · D+ ${g.dplus} m`:''}</small></button>`).join('')}${rts.slice(0,8).map(r=>`<button class="rt" data-route="${r.id}"><span class="ln" style="background:${rColor(r)}"></span> ${esc(rName(r))} <small>· ${r.km} km</small></button>`).join('')}${rts.length>8?`<small>+ ${rts.length-8} autres</small>`:''}`:(p.c==='sommet'||p.c==='col'?'<div style="margin:6px 0;color:var(--mute);font-size:13px">Aucun itinéraire balisé connu à moins de 250 m.</div>':'');
+  const at=p.name?` · <a href="https://www.google.com/search?q=${encodeURIComponent('site:alltrails.com '+p.name+' Hérault')}" target="_blank" rel="noopener">AllTrails</a>`:'';
+  return `<div class="pop"><h3>${esc(p.name||LABEL[p.c])}</h3><div class="k">${esc(LABEL[p.c])}${m?` · <span class="badge" style="background:${MARK[m][1]}">${MARK[m][0]}</span>`:''}</div>
+  ${rows.length?`<dl>${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>`:''}
+  ${itin}
+  ${t.website?`<a href="${esc(t.website)}" target="_blank" rel="noopener">Site web</a> · `:''}<a href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}" target="_blank" rel="noopener">Itinéraire</a> · <a href="https://www.geoportail.gouv.fr/carte?c=${p.lon},${p.lat}&z=15&l0=GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN25TOUR::GEOPORTAIL:OGC:WMTS(1)&permalink=yes" target="_blank" rel="noopener">IGN</a> · <a href="https://www.openstreetmap.org/${{n:'node',w:'way',r:'relation'}[p.id[0]]}/${p.id.slice(1)}" target="_blank" rel="noopener">OSM</a>${at}
+  <div class="row">${Object.entries(MARK).map(([k,v])=>`<button class="btn" ${m===k?`style="background:${v[1]};border-color:${v[1]};color:#fff"`:''} data-mark="${k}" data-id="${p.id}">${v[0]}</button>`).join('')}</div></div>`;
+}
+const byId={};
+function buildMarkers(){
+  for(const g of Object.values(groups))g.clearLayers();
+  const min=+$('#ele').value, only=$('#onlyMine').checked;
+  const counts={};
+  for(const p of POINTS){
+    if((p.c==='sommet'||p.c==='col')&&min>0&&(p.e??0)<min)continue;
+    if(only&&!marks[p.id])continue;
+    counts[p.c]=(counts[p.c]||0)+1;
+    const m=marks[p.id];
+    const mk=p.c==='sommet'?L.marker([p.lat,p.lon],{icon:peakIcon(p.e??0,m),title:p.name}):
+      L.circleMarker([p.lat,p.lon],{radius:m?8:6,color:m?MARK[m][1]:'#fff',weight:m?3:1.5,fillColor:COLORS[p.c],fillOpacity:.95});
+    if(p.name&&p.c==='sommet'&&map.getZoom()>=12)mk.bindTooltip(p.name+(p.e?` ${p.e} m`:''),{direction:'right',offset:[6,0]});
+    mk.bindPopup(()=>popupHtml(p),{maxWidth:300});
+    mk.addTo(groups[p.c]);byId[p.id]=mk;
+  }
+  for(const s of dogShapes){if(only)continue;s.layer.addTo(groups[s.c]);counts[s.c]=(counts[s.c]||0)+1}
+  routeLayer.addTo(groups.route);counts.route=ROUTES.length;
+  gpxLayer.addTo(groups.gpx);counts.gpx=gpx.length;
+  for(const k in groups){const el=$('#n-'+k);if(el)el.textContent=counts[k]||0}
+}
+const zoneLayer=L.layerGroup();
+for(const z of ZONES){
+  const t=z.t, rn=/R[ée]serve naturelle|nature_reserve/i.test((t.protection_title||'')+(t.leisure||''));
+  const poly=L.polygon(z.rings.map(r=>r.map(([a,b])=>[a,b])),{color:'#c8372d',weight:1.5,fillColor:'#c8372d',fillOpacity:.12,dashArray:rn?null:'4 4'});
+  poly.bindPopup(`<div class="pop"><h3>${esc(t.name||'Zone protégée')}</h3><div class="k">${esc(t.protection_title||t.designation||'Espace protégé')}</div>
+   <dl><dt>Bivouac</dt><dd>${rn?'en général interdit':'à vérifier'}</dd><dt>Chiens</dt><dd>${t.dog?esc(t.dog==='no'?'interdits':t.dog==='leashed'?'en laisse':t.dog):(rn?'souvent interdits ou en laisse':'à vérifier')}</dd></dl>
+   ${t.website?`<a href="${esc(t.website)}" target="_blank" rel="noopener">Règlement / site</a>`:''}</div>`);
+  poly.addTo(zoneLayer);
+}
+$('#n-zone').textContent=ZONES.length;
+groups.zone=zoneLayer;
+
+/* ---------- Lieux perso ---------- */
+const mineLayer=L.layerGroup().addTo(map);
+function renderMine(){
+  mineLayer.clearLayers();
+  for(const m of mine){
+    const [lab,col,ch]=MCAT[m.cat]||MCAT.autre;
+    L.marker([m.lat,m.lon],{icon:L.divIcon({className:'',iconSize:[26,26],iconAnchor:[13,26],html:`<div class="mine" style="background:${col};width:26px;height:26px"><span>${esc(ch)}</span></div>`}),title:m.name})
+     .bindPopup(`<div class="pop"><h3>${esc(m.name)}</h3><div class="k">${esc(lab)}${m.date?' · '+esc(m.date):''}${m.rate>0?' · '+'★'.repeat(m.rate):''}${m.dog?' · chien OK':''}</div>${m.note?`<p style="margin:4px 0">${esc(m.note)}</p>`:''}
+      <a href="https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lon}" target="_blank" rel="noopener">Itinéraire</a><div class="row"><button class="btn" data-edit="${esc(m.id)}">Modifier</button></div></div>`).addTo(mineLayer);
+  }
+  $('#mineList').innerHTML=mine.length?mine.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(m=>`<li data-fly="${m.lat},${m.lon}"><span class="sw" style="background:${(MCAT[m.cat]||MCAT.autre)[1]}"></span><b>${esc(m.name)}</b><span class="e">${esc((MCAT[m.cat]||MCAT.autre)[0])}</span></li>`).join(''):'<li style="cursor:default;color:var(--mute)">Aucun lieu pour l\'instant.</li>';
+}
+
+/* ---------- Visibilité des calques ---------- */
+const layerState=store.get('layers',null);
+for(const cb of $$('input[data-l]')){
+  if(layerState&&cb.dataset.l in layerState)cb.checked=layerState[cb.dataset.l];
+  cb.addEventListener('change',applyLayers);
+}
+function applyLayers(){
+  const st={};
+  for(const cb of $$('input[data-l]')){const g=groups[cb.dataset.l];st[cb.dataset.l]=cb.checked;cb.checked?g.addTo(map):g.remove()}
+  store.set('layers',st);renderList();
+}
+$('#ele').addEventListener('input',e=>{$('#eleV').textContent=e.target.value;buildMarkers()});
+$('#onlyMine').addEventListener('change',buildMarkers);
+let lastZoom=map.getZoom();map.on('zoomend',()=>{const z=map.getZoom();if((z>=12)!==(lastZoom>=12))buildMarkers();lastZoom=z});
+
+/* ---------- Liste & recherche ---------- */
+function renderList(){
+  if(!$('#pListe').classList.contains('on'))return;
+  const src=$('#lsrc').value,b=map.getBounds(),inV=$('#inView').checked;
+  if(src==='route'||src==='gpx'){
+    let rs=src==='route'?ROUTES:gpx;if(inV)rs=rs.filter(r=>b.intersects(r.layer.getBounds()));
+    rs=[...rs].sort((a,c)=>c.km-a.km);
+    $('#list').innerHTML=rs.map(r=>`<li data-r="${esc(r.id)}"><span class="ln" style="background:${src==='gpx'?'#d6336c':rColor(r)}"></span><b>${esc(src==='gpx'?r.name:rName(r))}</b><span class="e">${r.km} km</span></li>`).join('')||'<li style="cursor:default;color:var(--mute)">Rien ici.</li>';
+    return;
+  }
+  let arr=src==='marks'?POINTS.filter(p=>marks[p.id]):POINTS.filter(p=>p.c===src);
+  if(inV)arr=arr.filter(p=>b.contains([p.lat,p.lon]));
+  arr.sort((a,b)=>(b.e??-1)-(a.e??-1)||a.name.localeCompare(b.name));
+  $('#list').innerHTML=arr.slice(0,300).map(p=>`<li data-id="${p.id}"><span class="sw" style="background:${src==='marks'?MARK[marks[p.id]][1]:COLORS[p.c]||'#c98a2b'}"></span><b>${esc(p.name||LABEL[p.c])}</b><span class="e">${p.e!=null?p.e+' m':''}</span></li>`).join('')||'<li style="cursor:default;color:var(--mute)">Rien ici : déplace ou dézoome la carte.</li>';
+}
+$('#lsrc').addEventListener('change',renderList);$('#inView').addEventListener('change',renderList);
+function focus(p){
+  const g=groups[p.c];if(!map.hasLayer(g)){$(`input[data-l=${p.c}]`).checked=true;applyLayers()}
+  map.setView([p.lat,p.lon],Math.max(map.getZoom(),14));setTimeout(()=>byId[p.id]?.openPopup(),300);
+}
+const pById=Object.fromEntries(POINTS.map(p=>[p.id,p]));
+$('#list').addEventListener('click',e=>{const li=e.target.closest('li[data-id]');if(li)return focus(pById[li.dataset.id]);
+  const lr=e.target.closest('li[data-r]');if(lr){const r=routeById[lr.dataset.r]||gpx.find(x=>x.id===lr.dataset.r);highlight(r);setTimeout(()=>r.layer.openPopup(),350)}});
+$('#mineList').addEventListener('click',e=>{const li=e.target.closest('li[data-fly]');if(li)map.setView(li.dataset.fly.split(',').map(Number),15)});
+const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+$('#q').addEventListener('input',e=>{
+  const q=norm(e.target.value.trim());
+  if(q.length<2){$('#list').dataset.q='';return}
+  const hits=POINTS.filter(p=>p.name&&norm(p.name).includes(q)).sort((a,b)=>(b.e??-1)-(a.e??-1)).slice(0,60);
+  showTab('pListe');
+  $('#list').innerHTML=hits.map(p=>`<li data-id="${p.id}"><span class="sw" style="background:${COLORS[p.c]||'#c98a2b'}"></span><b>${esc(p.name)}</b><span class="e">${esc(LABEL[p.c])}${p.e!=null?' · '+p.e+' m':''}</span></li>`).join('')||'<li style="color:var(--mute)">Aucun résultat.</li>';
+});
+
+/* ---------- Onglets ---------- */
+function showTab(id){for(const b of $$('.tabs button'))b.setAttribute('aria-selected',b.dataset.p===id);for(const p of $$('.pane'))p.classList.toggle('on',p.id===id);if(id==='pListe'&&!$('#q').value)renderList()}
+for(const b of $$('.tabs button'))b.addEventListener('click',()=>{if(b.dataset.p==='pListe')$('#q').value='';showTab(b.dataset.p)});
+$('#toggle').addEventListener('click',()=>{$('#side').classList.toggle('min');setTimeout(()=>map.invalidateSize(),50)});
+
+/* ---------- Boutons dans les popups ---------- */
+map.on('popupopen',ev=>ev.popup.getElement().addEventListener('click',e=>{
+  const b=e.target.closest('[data-mark]');
+  if(b){const id=b.dataset.id,k=b.dataset.mark;marks[id]===k?delete marks[id]:marks[id]=k;store.set('marks',marks);touch('mark',id);map.closePopup();buildMarkers();applyLayers();byId[id]?.openPopup();return}
+  const ed=e.target.closest('[data-edit]');if(ed)openDlg(mine.find(m=>m.id===ed.dataset.edit));
+  const rt=e.target.closest('[data-route]');if(rt){const r=routeById[rt.dataset.route];map.closePopup();highlight(r);setTimeout(()=>r.layer.openPopup(),350)}
+  const gb=e.target.closest('[data-gpx]');if(gb){const g=gpx.find(x=>x.id===gb.dataset.gpx);map.closePopup();highlight(g);setTimeout(()=>g.layer.openPopup(),350)}
+  const pt=e.target.closest('[data-pt]');if(pt){map.closePopup();focus(pById[pt.dataset.pt])}
+  const dl=e.target.closest('[data-gpxdl]');if(dl){const r=routeById[dl.dataset.gpxdl];downloadGpx(rName(r),r.lines)}
+  const gd=e.target.closest('[data-gpxdel]');if(gd){gpx=gpx.filter(x=>x.id!==gd.dataset.gpxdel);saveGpx();touch('gpx',gd.dataset.gpxdel);map.closePopup();hl=null;renderGpx();buildMarkers();applyLayers()}
+  const gf=e.target.closest('[data-gpxdone]');if(gf){const g=gpx.find(x=>x.id===gf.dataset.gpxdone);for(const p of gpxPeaks(g)){marks[p.id]='done';touch('mark',p.id)}store.set('marks',marks);map.closePopup();buildMarkers();applyLayers();alertBox('Sommets de la trace marqués « Fait ».')}
+}));
+
+/* ---------- Ajout / édition de lieux ---------- */
+let adding=false,editing=null,pending=null;
+$('#addBtn').addEventListener('click',()=>{adding=!adding;$('#addBtn').classList.toggle('on',adding);$('#addhint').style.display=adding?'block':'none';map.getContainer().style.cursor=adding?'crosshair':''});
+map.on('click',e=>{if(!adding)return;pending=e.latlng;$('#addBtn').click();openDlg(null)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(adding)$('#addBtn').click();$('#dlg').style.display='none'}});
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+function openDlg(m){
+  editing=m||null;$('#dlgT').textContent=m?'Modifier le lieu':'Nouveau lieu';
+  $('#fName').value=m?.name||'';$('#fCat').value=m?.cat||'bivouac';$('#fDate').value=m?.date||today();$('#fRate').value=m?.rate||0;$('#fDog').checked=!!m?.dog;$('#fNote').value=m?.note||'';
+  $('#fDel').style.visibility=m?'visible':'hidden';$('#dlg').style.display='flex';$('#fName').focus();
+}
+$('#fCancel').addEventListener('click',()=>$('#dlg').style.display='none');
+$('#fDel').addEventListener('click',()=>{if(!editing)return;mine=mine.filter(m=>m!==editing);store.set('mine',mine);touch('mine',editing.id);$('#dlg').style.display='none';map.closePopup();renderMine()});
+$('#frm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const v={name:$('#fName').value.trim(),cat:$('#fCat').value,date:$('#fDate').value,rate:+$('#fRate').value,dog:$('#fDog').checked,note:$('#fNote').value.trim()};
+  let id;if(editing){Object.assign(editing,v);id=editing.id}else{id='m'+Date.now();mine.push({id,lat:+pending.lat.toFixed(5),lon:+pending.lng.toFixed(5),...v})}
+  store.set('mine',mine);touch('mine',id);$('#dlg').style.display='none';map.closePopup();renderMine();showTab('pMoi');
+});
+
+/* ---------- Export / import ---------- */
+$('#exp').addEventListener('click',()=>{
+  const blob=new Blob([JSON.stringify({version:2,exported:new Date().toISOString(),mine,marks,gpx:gpx.map(({layer,bb,...g})=>g)},null,1)],{type:'application/json'});
+  const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(blob),download:`carnet-rando-${today()}.json`});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+});
+$('#imp').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const d=JSON.parse(await f.text());const ids=new Set(mine.map(m=>m.id));
+    for(const m of d.mine||[])if(!ids.has(m.id)&&typeof m.lat==='number'){mine.push(m);touch('mine',m.id)}
+    const gids=new Set(gpx.map(g=>g.id));for(const g of d.gpx||[])if(!gids.has(g.id)&&Array.isArray(g.lines)){gpx.push(g);touch('gpx',g.id)}saveGpx();renderGpx();
+    Object.assign(marks,d.marks||{});for(const k in d.marks||{})touch('mark',k);store.set('mine',mine);store.set('marks',marks);renderMine();buildMarkers();applyLayers();
+    alertBox(`${(d.mine||[]).length} lieux importés.`)}catch{alertBox('Fichier illisible.')}
+  e.target.value='';
+});
+function alertBox(t){const n=document.createElement('div');n.className='note';n.textContent=t;$('#pMoi').prepend(n);setTimeout(()=>n.remove(),4000)}
+
+/* ---------- Ma position ---------- */
+const Loc=L.Control.extend({onAdd(){const b=L.DomUtil.create('button','btn');b.textContent='◎';b.title='Ma position';b.style.cssText='width:34px;min-height:34px;padding:0;font-size:18px';
+  L.DomEvent.on(b,'click',ev=>{L.DomEvent.stop(ev);map.locate({setView:true,maxZoom:14})});return b}});
+new Loc({position:'topleft'}).addTo(map);
+let me;map.on('locationfound',e=>{me?.remove();me=L.circleMarker(e.latlng,{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(map)});
+map.on('locationerror',()=>alertBox('Position indisponible (ouvre la page via lancer.bat ou en https).'));
+
+/* ---------- Suivi des modifications (pour la synchro) ---------- */
+function touch(kind,id){meta[kind+':'+id]=Date.now();dirty.add(kind+':'+id);store.set('meta',meta);store.set('dirty',[...dirty]);window.dispatchEvent(new Event('carnet-change'))}
+function itemData(kind,id){
+  if(kind==='mark')return marks[id]??null;
+  const it=(kind==='mine'?mine:gpx).find(x=>x.id===id);if(!it)return null;
+  const {layer,bb,...d}=it;return d;
+}
+window.carnet={
+  pending(){return [...dirty].map(k=>{const i=k.indexOf(':'),kind=k.slice(0,i),id=k.slice(i+1),data=itemData(kind,id);return {key:k,kind,id,data,deleted:data==null,u:meta[k]||Date.now()}})},
+  done(keys){for(const k of keys)dirty.delete(k);store.set('dirty',[...dirty])},
+  apply(rows){
+    let n=0;
+    for(const r of rows){
+      const k=r.kind+':'+r.id,su=Date.parse(r.updated_at);
+      if(dirty.has(k)&&(meta[k]||0)>=su)continue; // ma version locale est plus récente
+      if(!dirty.has(k)&&meta[k]===su)continue;   // déjà à jour (ex. ma propre modif renvoyée)
+      if(r.kind==='mark'){r.deleted?delete marks[r.id]:marks[r.id]=r.data}
+      else{const arr=r.kind==='mine'?mine:gpx,i=arr.findIndex(x=>x.id===r.id);if(i>=0)arr.splice(i,1);if(!r.deleted&&r.data)arr.push(r.data)}
+      meta[k]=su;dirty.delete(k);n++;
+    }
+    if(n){store.set('marks',marks);store.set('mine',mine);saveGpx();store.set('meta',meta);store.set('dirty',[...dirty]);renderMine();renderGpx();buildMarkers();applyLayers()}
+    return n;
+  },
+  note:alertBox, map, bases
+};
+// Première utilisation de la synchro : tout ce qui existe déjà est à envoyer
+if(!store.get('meta',null)){for(const id in marks)touch('mark',id);for(const m of mine)touch('mine',m.id);for(const g of gpx)touch('gpx',g.id);store.set('meta',meta)}
+
+renderGpx();buildMarkers();applyLayers();renderMine();
+}
+</script>
+<script src="sync.js"></script>
+<script src="offline.js"></script>
+</body>
+</html>
