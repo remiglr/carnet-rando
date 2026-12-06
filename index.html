@@ -116,7 +116,7 @@ ul.list b{font-weight:600}ul.list .e{margin-left:auto;font-variant-numeric:tabul
     <h2>Altitude</h2>
     <label class="lay"><span class="tri"></span>Sommets <span class="n" id="n-sommet"></span><input type="checkbox" data-l="sommet" checked></label>
     <label class="lay"><span class="sw" style="background:#8a7a5c"></span>Cols <span class="n" id="n-col"></span><input type="checkbox" data-l="col"></label>
-    <div class="sub">Altitude mini : <b id="eleV">0</b> m<input type="range" id="ele" min="0" max="1100" step="50" value="0"></div>
+    <div class="sub">Altitude mini : <b id="eleV">0</b> m<input type="range" id="ele" min="0" max="3400" step="100" value="0"></div>
     <h2>Itinéraires</h2>
     <label class="lay"><span class="ln" style="background:#c8372d"></span>Balisés : GR, GR de Pays, PR <span class="n" id="n-route"></span><input type="checkbox" data-l="route" checked></label>
     <label class="lay"><span class="ln" style="background:#d6336c;height:5px"></span>Mes traces GPX (AllTrails…) <span class="n" id="n-gpx"></span><input type="checkbox" data-l="gpx" checked></label>
@@ -151,7 +151,7 @@ ul.list b{font-weight:600}ul.list .e{margin-left:auto;font-variant-numeric:tabul
     <h2>Le but</h2>
     <label class="lay"><input type="checkbox" id="kSom" checked> Sommets</label>
     <label class="lay"><input type="checkbox" id="kCol"> Cols</label>
-    <div class="sub" style="margin-left:0">Altitude mini : <b id="kEleV">500</b> m<input type="range" id="kEle" min="0" max="1100" step="50" value="500"></div>
+    <div class="sub" style="margin-left:0">Altitude mini : <b id="kEleV">500</b> m<input type="range" id="kEle" min="0" max="3400" step="100" value="500"></div>
     <label class="lay"><input type="checkbox" id="kRoute" checked> Accessible par un itinéraire balisé</label>
     <h2>Avec le chien</h2>
     <select id="kDog" aria-label="Chien"><option value="">Peu importe</option><option value="1">Pas d'interdiction connue</option><option value="2">Sans aucune restriction (ni réserve, ni laisse)</option></select>
@@ -402,6 +402,8 @@ function popupHtml(p){
   ${t.website?`<a href="${esc(t.website)}" target="_blank" rel="noopener">Site web</a> · `:''}<a href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}" target="_blank" rel="noopener">Itinéraire</a> · <a href="https://www.geoportail.gouv.fr/carte?c=${p.lon},${p.lat}&z=15&l0=GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN25TOUR::GEOPORTAIL:OGC:WMTS(1)&permalink=yes" target="_blank" rel="noopener">IGN</a> · <a href="https://www.openstreetmap.org/${{n:'node',w:'way',r:'relation'}[p.id[0]]}/${p.id.slice(1)}" target="_blank" rel="noopener">OSM</a>${at}
   <div class="row"><button class="btn pri" data-meteo="${p.lat},${p.lon},${p.e??''}" data-name="${esc(p.name||LABEL[p.c])}">Météo</button>${Object.entries(MARK).map(([k,v])=>`<button class="btn" ${m===k?`style="background:${v[1]};border-color:${v[1]};color:#fff"`:''} data-mark="${k}" data-id="${p.id}">${v[0]}</button>`).join('')}</div></div>`;
 }
+// Un point recherché (liste, Trouver, fiche) reste affiché même s'il est masqué par le désencombrement
+const forceShow=new Set();
 // Les marqueurs ne sont créés que pour la zone affichée (des dizaines de milliers de points sur l'Occitanie)
 let byId={}, shown=new Set();
 const passes=(p,min,only)=>!((p.c==='sommet'||p.c==='col')&&min>0&&(p.e??0)<min)&&!(only&&!marks[p.id]);
@@ -414,9 +416,19 @@ function makeMarker(p){
   return mk;
 }
 function syncMarkers(){
-  const b=map.getBounds().pad(0.3), min=+$('#ele').value, only=$('#onlyMine').checked, next=new Set();
+  const b=map.getBounds().pad(0.3), min=+$('#ele').value, only=$('#onlyMine').checked, next=new Set(), z=map.getZoom();
+  // Désencombrement : en vue éloignée, un seul point par case de l'écran (le plus haut pour les sommets, ou un repère perso)
+  const best={}, cell=c=>z>=14?0:(c==='sommet'||c==='col')?(z>=12?22:34):(z>=12?10:16);
   for(const p of POINTS){
     if(!passes(p,min,only)||!b.contains([p.lat,p.lon])||!map.hasLayer(groups[p.c]))continue;
+    const cs=cell(p.c);
+    if(!cs){best[p.id]=p;continue}
+    const pt=map.project([p.lat,p.lon],z),k=p.c+':'+Math.floor(pt.x/cs)+':'+Math.floor(pt.y/cs),o=best[k];
+    const score=q=>(marks[q.id]?1e5:0)+(q.e??0)+(q.name?1:0);
+    if(!o||score(p)>score(o))best[k]=p;
+  }
+  for(const id of forceShow){const p=pById[id];if(p&&map.hasLayer(groups[p.c]))best['f:'+id]=p}
+  for(const p of Object.values(best)){
     next.add(p.id);
     if(!shown.has(p.id))(byId[p.id]||(byId[p.id]=makeMarker(p))).addTo(groups[p.c]);
   }
@@ -491,6 +503,7 @@ function renderList(){
 $('#lsrc').addEventListener('change',renderList);$('#inView').addEventListener('change',renderList);
 function focus(p){
   const g=groups[p.c];if(!map.hasLayer(g)){$(`input[data-l=${p.c}]`).checked=true;applyLayers()}
+  forceShow.clear();forceShow.add(p.id);
   map.setView([p.lat,p.lon],Math.max(map.getZoom(),14),{animate:false});syncMarkers();byId[p.id]?.openPopup();
 }
 
@@ -551,6 +564,7 @@ $('#kList').addEventListener('click',e=>{
   if(pk){const q=pById[pk[0]];pts.push([q.lat,q.lon]);L.circleMarker([q.lat,q.lon],{radius:9,color:'#fff',weight:3,fillColor:'#3d4b57',fillOpacity:1}).bindTooltip(esc(q.name||'Parking'),{permanent:true,direction:'top',offset:[0,-8]}).addTo(finds)}
   map.fitBounds(L.latLngBounds(pts).pad(0.4),{maxZoom:15,animate:false});
   if(!map.hasLayer(groups[p.c])){$(`input[data-l=${p.c}]`).checked=true;applyLayers()}
+  forceShow.clear();forceShow.add(p.id);if(pk)forceShow.add(pk[0]);
   syncMarkers();byId[p.id]?.openPopup();
   if(matchMedia('(max-width:760px)').matches){$('#side').classList.add('min');setTimeout(()=>map.invalidateSize(),50)}
 });

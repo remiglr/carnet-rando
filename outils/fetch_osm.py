@@ -40,7 +40,7 @@ ZONES = ['wr["leisure"="nature_reserve"](area.a)', 'wr["boundary"="protected_are
 def overpass(query):
     """Interroge Overpass via curl (plus robuste que urllib sous Windows), avec relances."""
     delay = 5
-    for attempt in range(10):
+    for attempt in range(24):
         ep = ENDPOINTS[attempt % len(ENDPOINTS)]
         try:
             r = subprocess.run(["curl", "-s", "-m", "330", "-A", UA, ep, "--data-urlencode", "data=" + query],
@@ -52,7 +52,7 @@ def overpass(query):
         except Exception as e:
             print(f"   {ep}: {e}", file=sys.stderr)
         time.sleep(delay)
-        delay = min(delay * 2, 60)
+        delay = min(delay * 2, 120)
     raise SystemExit("Overpass indisponible, reessaie plus tard.")
 
 
@@ -413,8 +413,10 @@ def main():
     root = pathlib.Path(__file__).resolve().parent.parent / "data"
     root.mkdir(exist_ok=True)
     want = lambda part: only is None or part in only
+    failed = []
     for code in codes:
-        print(code)
+      try:
+        print(code, flush=True)
         f = root / f"{code}.js"
         data = {"code": code, "layers": {}, "zones": [], "dogs": [], "routes": []}
         if f.exists():
@@ -451,8 +453,13 @@ def main():
             (root / f"{code}.parkings.json").write_text(json.dumps(full, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         js = "window.RANDO_DATA=window.RANDO_DATA||[];window.RANDO_DATA.push(" + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ");\n"
         f.write_text(js, encoding="utf-8")
-        print(f"  -> data/{code}.js ({len(js)//1024} Ko)")
+        print(f"  -> data/{code}.js ({len(js)//1024} Ko)", flush=True)
+      except SystemExit as e:
+        print(f"  ÉCHEC {code} : {e} (relancer plus tard)", flush=True)
+        failed.append(code)
     build_index(root)
+    if failed:
+        print("Départements à relancer :", " ".join(failed))
 
 
 if __name__ == "__main__":
