@@ -47,6 +47,7 @@ h2:first-child{margin-top:4px}
 input[type=search],input[type=text],input[type=date],select,textarea{width:100%;font:16px Barlow,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
 input[type=range]{width:100%;accent-color:var(--ochre)}
 .btn{font:600 14px Barlow,sans-serif;padding:9px 12px;border-radius:6px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;min-height:40px}
+.btn:disabled{opacity:.45;cursor:default}
 .btn.pri{background:var(--green);border-color:var(--green);color:#fff}
 .btn.on{background:var(--red);border-color:var(--red);color:#fff}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
@@ -71,6 +72,16 @@ ul.list b{font-weight:600}ul.list .e{margin-left:auto;font-variant-numeric:tabul
 #dlg form{background:var(--panel);border-radius:10px;padding:18px;width:min(420px,100%);display:grid;gap:10px;max-height:90dvh;overflow:auto}
 #dlg label{font-size:13px;color:var(--mute);display:grid;gap:3px}
 #toggle{display:none}
+#panel{position:absolute;left:8px;right:8px;bottom:8px;z-index:1001;background:var(--panel);border-radius:10px;box-shadow:0 4px 18px #0005;padding:12px 14px;max-height:52%;overflow:auto}
+#panel h3{font:700 18px "Barlow Semi Condensed",sans-serif;margin:0 30px 4px 0}
+#pClose{position:absolute;top:6px;right:6px;min-height:34px;width:34px;padding:0;font-size:20px;line-height:1}
+.stats{display:flex;flex-wrap:wrap;gap:4px 18px;margin:4px 0 8px}.stats b{font:700 20px "Barlow Semi Condensed",sans-serif;display:block}.stats span{font-size:12px;color:var(--mute)}
+.fig{position:relative;height:150px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.days{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.day{border:1px solid var(--line);border-radius:8px;padding:8px;cursor:pointer;background:#fff}.day.on{border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+.day b{font:700 16px "Barlow Semi Condensed",sans-serif}.day small{display:block;color:var(--mute)}
+.hours{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-top:8px;text-align:center;font-size:13px}
+.hours div{background:var(--bg);border-radius:6px;padding:4px 2px}.warn{color:var(--red);font-weight:600}
 .mapwrap{position:relative;height:100%}
 .mapwrap{padding-top:env(safe-area-inset-top)}
 #sync input{margin-bottom:6px}#sync .ok{color:var(--green);font-weight:600}
@@ -167,6 +178,7 @@ ul.list b{font-weight:600}ul.list .e{margin-left:auto;font-variant-numeric:tabul
     <p style="font-size:14px;margin:4px 0">Dans AllTrails (site ou appli, abonnement requis), ouvre un itinéraire → Télécharger / Exporter → GPX, puis importe le fichier ici. Les sommets traversés sont reconnus automatiquement.</p>
     <div class="row"><label class="btn pri">Importer des fichiers GPX<input type="file" id="gpxIn" accept=".gpx,application/gpx+xml" multiple hidden></label></div>
     <ul class="list" id="gpxList"></ul>
+    <div class="row"><button class="btn" id="drawBtn">Tracer un parcours sur la carte</button></div>
     <h2>Synchronisation</h2>
     <div id="sync"><p class="note">Chargement…</p></div>
     <h2>Sauvegarde</h2>
@@ -181,7 +193,7 @@ ul.list b{font-weight:600}ul.list .e{margin-left:auto;font-variant-numeric:tabul
   </div>
 </aside>
 
-<div class="mapwrap"><div id="map"></div><div id="addhint">Touche la carte pour placer le lieu · Échap pour annuler</div></div>
+<div class="mapwrap"><div id="map"></div><div id="panel" hidden><button class="btn" id="pClose" aria-label="Fermer">×</button><div id="pBody"></div></div><div id="addhint">Touche la carte pour placer le lieu · Échap pour annuler</div></div>
 
 <div id="dlg"><form id="frm">
   <h3 style="margin:0;font:700 19px 'Barlow Semi Condensed',sans-serif" id="dlgT">Nouveau lieu</h3>
@@ -274,7 +286,7 @@ function routePopup(r){
   return `<div class="pop"><h3>${esc(rName(r))}</h3><div class="k">${esc(t.ref||'')} ${/iwn|nwn/.test(t.network||'')?'GR':t.network==='rwn'?'GR de Pays':'Sentier balisé'} · ${r.km} km${t.roundtrip==='yes'?' · boucle':''}</div>
   ${t.from||t.to?`<div>${esc(t.from||'?')} → ${esc(t.to||'?')}</div>`:''}${r.dog?`<div class="note" style="margin:6px 0">Chiens : ${DOGR[r.dog]} sur une partie du parcours.</div>`:''}${t.description?`<p style="margin:4px 0">${esc(t.description)}</p>`:''}
   ${peaks.length?`<div style="margin:6px 0 2px;font-weight:600">Sommets & cols traversés</div>${peaks.slice(0,12).map(p=>`<button class="rt" data-pt="${p.id}">▲ ${esc(p.name||'Sommet')} <small>${p.e!=null?p.e+' m':''}</small></button>`).join('')}`:''}
-  <div class="row"><button class="btn" data-gpxdl="${r.id}">Télécharger GPX</button>${t.website?`<a class="btn" href="${esc(t.website)}" target="_blank" rel="noopener">Site</a>`:''}<a class="btn" href="https://www.openstreetmap.org/relation/${r.id.slice(1)}" target="_blank" rel="noopener">OSM</a></div></div>`;
+  <div class="row"><button class="btn pri" data-prof="route:${r.id}">Profil & temps</button><button class="btn" data-gpxdl="${r.id}">Télécharger GPX</button>${t.website?`<a class="btn" href="${esc(t.website)}" target="_blank" rel="noopener">Site</a>`:''}<a class="btn" href="https://www.openstreetmap.org/relation/${r.id.slice(1)}" target="_blank" rel="noopener">OSM</a></div></div>`;
 }
 function highlight(obj){
   if(hl)hl.setStyle(baseStyle(hl));
@@ -327,7 +339,7 @@ function renderGpx(){
     g.layer=L.polyline(g.lines,{color:'#d6336c',weight:4,opacity:.9});g.layer._g=1;
     g.layer.bindPopup(()=>{const pk=gpxPeaks(g);return `<div class="pop"><h3>${esc(g.name)}</h3><div class="k">Ma trace · ${g.km} km${g.dplus?` · D+ ${g.dplus} m`:''} · importée le ${esc(g.added)}</div>
       ${pk.length?`<div style="margin:6px 0 2px;font-weight:600">Sommets & cols traversés</div>${pk.slice(0,12).map(p=>`<button class="rt" data-pt="${p.id}">▲ ${esc(p.name||'Sommet')} <small>${p.e!=null?p.e+' m':''}</small></button>`).join('')}`:'<div style="color:var(--mute);font-size:13px">Aucun sommet connu sur cette trace.</div>'}
-      <div class="row"><button class="btn" data-gpxdone="${esc(g.id)}">Marquer ses sommets « Fait »</button><button class="btn" data-gpxdel="${esc(g.id)}">Supprimer</button></div></div>`},{maxWidth:300}).addTo(gpxLayer);
+      <div class="row"><button class="btn pri" data-prof="gpx:${esc(g.id)}">Profil & temps</button><button class="btn" data-gpxdl="g:${esc(g.id)}">GPX</button><button class="btn" data-gpxdone="${esc(g.id)}">Marquer ses sommets « Fait »</button><button class="btn" data-gpxdel="${esc(g.id)}">Supprimer</button></div></div>`},{maxWidth:300}).addTo(gpxLayer);
   }
   $('#gpxList').innerHTML=gpx.length?gpx.map(g=>`<li data-gpxli="${esc(g.id)}"><span class="ln" style="background:#d6336c"></span><b>${esc(g.name)}</b><span class="e">${g.km} km</span></li>`).join(''):'<li style="cursor:default;color:var(--mute)">Aucune trace importée.</li>';
   const n=$('#n-gpx');if(n)n.textContent=gpx.length;
@@ -373,7 +385,7 @@ function popupHtml(p){
   ${rows.length?`<dl>${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>`:''}
   ${resv}${itin}${park}
   ${t.website?`<a href="${esc(t.website)}" target="_blank" rel="noopener">Site web</a> · `:''}<a href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}" target="_blank" rel="noopener">Itinéraire</a> · <a href="https://www.geoportail.gouv.fr/carte?c=${p.lon},${p.lat}&z=15&l0=GEOGRAPHICALGRIDSYSTEMS.MAPS.SCAN25TOUR::GEOPORTAIL:OGC:WMTS(1)&permalink=yes" target="_blank" rel="noopener">IGN</a> · <a href="https://www.openstreetmap.org/${{n:'node',w:'way',r:'relation'}[p.id[0]]}/${p.id.slice(1)}" target="_blank" rel="noopener">OSM</a>${at}
-  <div class="row">${Object.entries(MARK).map(([k,v])=>`<button class="btn" ${m===k?`style="background:${v[1]};border-color:${v[1]};color:#fff"`:''} data-mark="${k}" data-id="${p.id}">${v[0]}</button>`).join('')}</div></div>`;
+  <div class="row"><button class="btn pri" data-meteo="${p.lat},${p.lon},${p.e??''}" data-name="${esc(p.name||LABEL[p.c])}">Météo</button>${Object.entries(MARK).map(([k,v])=>`<button class="btn" ${m===k?`style="background:${v[1]};border-color:${v[1]};color:#fff"`:''} data-mark="${k}" data-id="${p.id}">${v[0]}</button>`).join('')}</div></div>`;
 }
 const byId={};
 function buildMarkers(){
@@ -416,7 +428,7 @@ function renderMine(){
     const [lab,col,ch]=MCAT[m.cat]||MCAT.autre;
     L.marker([m.lat,m.lon],{icon:L.divIcon({className:'',iconSize:[26,26],iconAnchor:[13,26],html:`<div class="mine" style="background:${col};width:26px;height:26px"><span>${esc(ch)}</span></div>`}),title:m.name})
      .bindPopup(`<div class="pop"><h3>${esc(m.name)}</h3><div class="k">${esc(lab)}${m.date?' · '+esc(m.date):''}${m.rate>0?' · '+'★'.repeat(m.rate):''}${m.dog?' · chien OK':''}</div>${m.note?`<p style="margin:4px 0">${esc(m.note)}</p>`:''}
-      <a href="https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lon}" target="_blank" rel="noopener">Itinéraire</a><div class="row"><button class="btn" data-edit="${esc(m.id)}">Modifier</button></div></div>`).addTo(mineLayer);
+      <a href="https://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lon}" target="_blank" rel="noopener">Itinéraire</a><div class="row"><button class="btn pri" data-meteo="${m.lat},${m.lon}," data-name="${esc(m.name)}">Météo</button><button class="btn" data-edit="${esc(m.id)}">Modifier</button></div></div>`).addTo(mineLayer);
   }
   $('#mineList').innerHTML=mine.length?mine.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(m=>`<li data-fly="${m.lat},${m.lon}"><span class="sw" style="background:${(MCAT[m.cat]||MCAT.autre)[1]}"></span><b>${esc(m.name)}</b><span class="e">${esc((MCAT[m.cat]||MCAT.autre)[0])}</span></li>`).join(''):'<li style="cursor:default;color:var(--mute)">Aucun lieu pour l\'instant.</li>';
 }
@@ -530,7 +542,9 @@ map.on('popupopen',ev=>ev.popup.getElement().addEventListener('click',e=>{
   const rt=e.target.closest('[data-route]');if(rt){const r=routeById[rt.dataset.route];map.closePopup();highlight(r);setTimeout(()=>r.layer.openPopup(),350)}
   const gb=e.target.closest('[data-gpx]');if(gb){const g=gpx.find(x=>x.id===gb.dataset.gpx);map.closePopup();highlight(g);setTimeout(()=>g.layer.openPopup(),350)}
   const pt=e.target.closest('[data-pt]');if(pt){map.closePopup();focus(pById[pt.dataset.pt])}
-  const dl=e.target.closest('[data-gpxdl]');if(dl){const r=routeById[dl.dataset.gpxdl];downloadGpx(rName(r),r.lines)}
+  const dl=e.target.closest('[data-gpxdl]');if(dl){const k=dl.dataset.gpxdl;if(k.startsWith('g:')){const g=gpx.find(x=>x.id===k.slice(2));downloadGpx(g.name,g.lines)}else{const r=routeById[k];downloadGpx(rName(r),r.lines)}}
+  const pf=e.target.closest('[data-prof]');if(pf){map.closePopup();window.prep?.profile(pf.dataset.prof)}
+  const mt=e.target.closest('[data-meteo]');if(mt){const [la,lo,el]=mt.dataset.meteo.split(',');window.prep?.meteo(+la,+lo,el===''?null:+el,mt.dataset.name)}
   const gd=e.target.closest('[data-gpxdel]');if(gd){gpx=gpx.filter(x=>x.id!==gd.dataset.gpxdel);saveGpx();touch('gpx',gd.dataset.gpxdel);map.closePopup();hl=null;renderGpx();buildMarkers();applyLayers()}
   const gf=e.target.closest('[data-gpxdone]');if(gf){const g=gpx.find(x=>x.id===gf.dataset.gpxdone);for(const p of gpxPeaks(g)){marks[p.id]='done';touch('mark',p.id)}store.set('marks',marks);map.closePopup();buildMarkers();applyLayers();alertBox('Sommets de la trace marqués « Fait ».')}
 }));
@@ -601,7 +615,9 @@ window.carnet={
     if(n){store.set('marks',marks);store.set('mine',mine);saveGpx();store.set('meta',meta);store.set('dirty',[...dirty]);renderMine();renderGpx();buildMarkers();applyLayers()}
     return n;
   },
-  note:alertBox, map, bases
+  note:alertBox, map, bases, routeById, rName, km, dm, esc,
+  gpx:()=>gpx,
+  addGpx(g){gpx.push(g);saveGpx();touch('gpx',g.id);renderGpx();buildMarkers();applyLayers()}
 };
 // Première utilisation de la synchro : tout ce qui existe déjà est à envoyer
 if(!store.get('meta',null)){for(const id in marks)touch('mark',id);for(const m of mine)touch('mine',m.id);for(const g of gpx)touch('gpx',g.id);store.set('meta',meta)}
@@ -611,5 +627,6 @@ renderGpx();buildMarkers();applyLayers();renderMine();
 </script>
 <script src="sync.js"></script>
 <script src="offline.js"></script>
+<script src="prep.js"></script>
 </body>
 </html>

@@ -23,6 +23,13 @@ Onglet « Trouver » : sommets/cols filtrés par altitude, itinéraire balisé, 
 (distance, hauteur de ton van) et tes repères. L'analyse est calculée par
 `outils/fetch_osm.py` (parkings : `--only parkings`).
 
+## Préparer la sortie
+- « Profil & temps » sur un itinéraire ou une trace : profil d'altitude IGN, distance, D+/D−,
+  temps de marche (méthode DIN 33466 : 4 km/h, 300 m/h en montée, 500 m/h en descente, sans pauses).
+- « Météo » sur un sommet ou un lieu : 4 jours Open-Meteo corrigés pour l'altitude, rafales, soleil.
+- « Tracer » (bouton sur la carte) : pose des points, le tracé suit les sentiers (BRouter),
+  puis enregistre-le dans tes traces (synchronisé, exportable en GPX).
+
 ## Traces AllTrails
 Dans AllTrails (abonnement requis) : ouvre un itinéraire → Télécharger / Exporter → GPX.
 Dans la carte : onglet « Mes lieux » → « Importer des fichiers GPX ». La trace s'affiche en rose
