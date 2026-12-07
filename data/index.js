@@ -1,1 +1,1 @@
-window.RANDO_INDEX=[{"code": "FR-34", "name": "Hérault", "kb": 1640, "bbox": [43.215, 2.563, 43.958, 4.171]}, {"code": "FR-65", "name": "Hautes-Pyrénées", "kb": 1115, "bbox": [42.678, -0.327, 43.602, 0.633]}];
+window.RANDO_INDEX=[{"code": "FR-34", "name": "Hérault", "kb": 1640, "bbox": [43.215, 2.563, 43.958, 4.171]}, {"code": "FR-65", "name": "Hautes-Pyrénées", "kb": 1115, "bbox": [42.678, -0.327, 43.602, 0.633]}, {"code": "FR-66", "name": "Pyrénées-Orientales", "kb": 1629, "bbox": [42.333, 1.727, 42.918, 3.176]}];

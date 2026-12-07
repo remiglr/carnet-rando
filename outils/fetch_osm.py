@@ -16,6 +16,8 @@ ENDPOINTS = [
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ]
 UA = "rando-perso-map/0.1"
+import os
+OFFSET = int(os.environ.get("OVERPASS_OFFSET", "0"))  # serveur essayé en premier (pour répartir plusieurs téléchargements)
 
 # Chaque couche : sélecteurs Overpass (dans la zone .a)
 LAYERS = {
@@ -41,7 +43,7 @@ def overpass(query):
     """Interroge Overpass via curl (plus robuste que urllib sous Windows), avec relances."""
     delay = 5
     for attempt in range(24):
-        ep = ENDPOINTS[attempt % len(ENDPOINTS)]
+        ep = ENDPOINTS[(attempt + OFFSET) % len(ENDPOINTS)]
         try:
             r = subprocess.run(["curl", "-s", "-m", "330", "-A", UA, ep, "--data-urlencode", "data=" + query],
                                capture_output=True, timeout=360)
